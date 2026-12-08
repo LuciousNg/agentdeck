@@ -1,0 +1,22 @@
+# Rust
+/target/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Local data
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets
+secrets/
+*.pem
+*.key
+
+# IDE
+.idea/
+.vscode/
