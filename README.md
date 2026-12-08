@@ -46,33 +46,12 @@ Requirements:
 - Rust toolchain
 - Cargo
 
-Build:
-
+Build, run and test:
 ```bash
 cargo build
-```
-
-Run:
-
-```bash
 cargo run
-```
-
-Run tests:
-
-```bash
 cargo test
-```
-
-Check formatting:
-
-```bash
 cargo fmt --check
-```
-
-Run linter:
-
-```bash
 cargo clippy -- -D warnings
 ```
 
