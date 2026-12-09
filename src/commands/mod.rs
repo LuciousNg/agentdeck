@@ -1,0 +1,13 @@
+pub mod config;
+
+use crate::cli::Commands;
+use crate::error::AppError;
+use crate::logging::Logger;
+use crate::system::paths::AppPaths;
+
+/// Dispatches the parsed CLI command.
+pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), AppError> {
+    match command {
+        Commands::Config { action } => config::execute(action, paths, logger),
+    }
+}

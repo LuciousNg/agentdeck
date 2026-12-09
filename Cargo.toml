@@ -2,5 +2,9 @@
 name = "agentdeck"
 version = "0.1.0"
 edition = "2024"
+description = "Personal cross-platform terminal tool for managing AI coding providers and accounts"
 
 [dependencies]
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
