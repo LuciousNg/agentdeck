@@ -24,6 +24,8 @@ pub enum AppError {
     ConfigValidation(String),
     /// Requested configuration file already exists when creating a new one.
     ConfigAlreadyExists(PathBuf),
+    /// Explicitly specified configuration file does not exist.
+    ConfigNotFound(PathBuf),
 }
 
 impl AppError {
@@ -64,7 +66,15 @@ impl fmt::Display for AppError {
             Self::ConfigAlreadyExists(path) => {
                 write!(
                     f,
-                    "configuration file already exists at '{}'",
+                    "configuration file already exists at '{}'; run 'agentdeck config validate' to check it",
+                    path.display()
+                )
+            }
+            Self::ConfigNotFound(path) => {
+                write!(
+                    f,
+                    "configuration file not found at '{}'; run 'agentdeck --config {} config init' or check the path",
+                    path.display(),
                     path.display()
                 )
             }
@@ -80,7 +90,8 @@ impl std::error::Error for AppError {
             Self::ConfigSerialize(source) => Some(source),
             Self::PathResolution(_)
             | Self::ConfigValidation(_)
-            | Self::ConfigAlreadyExists(_) => None,
+            | Self::ConfigAlreadyExists(_)
+            | Self::ConfigNotFound(_) => None,
         }
     }
 }

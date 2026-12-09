@@ -52,6 +52,8 @@ Exit criteria:
 
 ### M1 — Core Foundation
 
+Status: Completed
+
 Planned scope:
 - Establish Rust modules.
 - Implement CLI parsing and help output.

@@ -36,6 +36,8 @@ pub enum ConfigAction {
     Path,
     /// Create a default configuration file if it does not exist.
     Init,
+    /// Display the active configuration values.
+    Show,
     /// Load and validate the active configuration file.
     Validate,
 }
@@ -71,5 +73,19 @@ mod tests {
                 }
             ));
         }
+    }
+
+    #[test]
+    fn parses_config_show() {
+        let parsed = Cli::try_parse_from(["agentdeck", "config", "show"]);
+        assert!(matches!(
+            parsed,
+            Ok(Cli {
+                command: Commands::Config {
+                    action: ConfigAction::Show
+                },
+                ..
+            })
+        ));
     }
 }
