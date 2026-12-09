@@ -1,6 +1,7 @@
 pub mod account;
 pub mod backup;
 pub mod config;
+pub mod status;
 
 use crate::cli::Commands;
 use crate::error::AppError;
@@ -13,5 +14,6 @@ pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), Ap
         Commands::Config { action } => config::execute(action, paths, logger),
         Commands::Account { action } => account::execute(action, paths, logger),
         Commands::Backup { action } => backup::execute(action, paths, logger),
+        Commands::Status { provider } => status::execute(provider, paths, logger),
     }
 }

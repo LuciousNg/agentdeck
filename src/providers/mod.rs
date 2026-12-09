@@ -1,7 +1,16 @@
+pub mod antigravity;
+pub mod claude;
+pub mod codex;
+pub mod exec;
+pub mod gemini;
+
 use std::fmt;
+use std::path::{Path, PathBuf};
 
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
+
+use crate::providers::exec::{CommandRunner, DEFAULT_COMMAND_TIMEOUT};
 
 /// Supported AI coding providers in AgentDeck.
 #[derive(
@@ -60,15 +69,173 @@ impl fmt::Display for ProviderId {
 }
 
 /// Documented level of account-switching support for a provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "level", rename_all = "lowercase")]
 pub enum SwitchSupport {
     Unsupported { guidance: &'static str },
     Partial { guidance: &'static str },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum InstallStatus {
+    Installed {
+        executable: PathBuf,
+        version: Option<String>,
+    },
+    NotInstalled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AuthStatus {
+    Authenticated {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        method: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
+    Unauthenticated {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
+    Unsupported {
+        reason: &'static str,
+    },
+    Unavailable {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProviderStatus {
+    pub provider: ProviderId,
+    pub display_name: &'static str,
+    pub install: InstallStatus,
+    pub auth: AuthStatus,
+    pub switch_support: SwitchSupport,
+}
+
+/// Independent integration boundary for each supported provider.
+pub trait ProviderAdapter {
+    fn id(&self) -> ProviderId;
+    fn inspect(&self, runner: &dyn CommandRunner) -> ProviderStatus;
+}
+
+/// Inspects all requested providers independently so one missing/failing provider never blocks others.
+pub fn inspect_all(runner: &dyn CommandRunner, filter: Option<ProviderId>) -> Vec<ProviderStatus> {
+    let adapters: [&dyn ProviderAdapter; 4] = [
+        &codex::CodexAdapter,
+        &claude::ClaudeAdapter,
+        &antigravity::AntigravityAdapter,
+        &gemini::GeminiAdapter,
+    ];
+
+    adapters
+        .into_iter()
+        .filter(|adapter| filter.is_none_or(|target| adapter.id() == target))
+        .map(|adapter| adapter.inspect(runner))
+        .collect()
+}
+
+pub(crate) fn detect_cli_installation(
+    runner: &dyn CommandRunner,
+    executable_name: &str,
+) -> InstallStatus {
+    let Some(executable) = runner.find_executable(executable_name) else {
+        return InstallStatus::NotInstalled;
+    };
+
+    let version = probe_version(runner, &executable);
+    InstallStatus::Installed {
+        executable,
+        version,
+    }
+}
+
+fn probe_version(runner: &dyn CommandRunner, executable: &Path) -> Option<String> {
+    let output = runner
+        .run(executable, &["--version"], DEFAULT_COMMAND_TIMEOUT)
+        .ok()?;
+    if !output.success {
+        return None;
+    }
+
+    first_non_empty_line(&output.stdout).or_else(|| first_non_empty_line(&output.stderr))
+}
+
+pub(crate) fn first_non_empty_line(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(ToOwned::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::providers::exec::{CommandOutput, ExecError};
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    pub(crate) struct MockRunner {
+        pub executables: HashMap<String, PathBuf>,
+        pub outputs: HashMap<(PathBuf, Vec<String>), Result<CommandOutput, ExecError>>,
+    }
+
+    impl MockRunner {
+        pub fn new() -> Self {
+            Self {
+                executables: HashMap::new(),
+                outputs: HashMap::new(),
+            }
+        }
+
+        pub fn register_ok(&mut self, name: &str, args: &[&str], code: i32, stdout: &str) {
+            let path = PathBuf::from(format!("/mock/bin/{name}"));
+            self.executables.insert(name.to_string(), path.clone());
+            self.outputs.insert(
+                (path, args.iter().map(|s| (*s).to_string()).collect()),
+                Ok(CommandOutput {
+                    status_code: Some(code),
+                    success: code == 0,
+                    stdout: stdout.to_string(),
+                    stderr: String::new(),
+                }),
+            );
+        }
+    }
+
+    impl CommandRunner for MockRunner {
+        fn find_executable(&self, name: &str) -> Option<PathBuf> {
+            self.executables.get(name).cloned()
+        }
+
+        fn run(
+            &self,
+            program: &Path,
+            args: &[&str],
+            _timeout: Duration,
+        ) -> Result<CommandOutput, ExecError> {
+            let key = (
+                program.to_path_buf(),
+                args.iter().map(|s| (*s).to_string()).collect(),
+            );
+            match self.outputs.get(&key) {
+                Some(Ok(out)) => Ok(out.clone()),
+                Some(Err(ExecError::Timeout(d))) => Err(ExecError::Timeout(*d)),
+                Some(Err(ExecError::Io(e))) => {
+                    Err(ExecError::Io(std::io::Error::new(e.kind(), e.to_string())))
+                }
+                None => Ok(CommandOutput {
+                    status_code: Some(1),
+                    success: false,
+                    stdout: String::new(),
+                    stderr: "unexpected mock invocation".to_string(),
+                }),
+            }
+        }
+    }
 
     #[test]
     fn provider_switch_support_is_explicit_and_non_empty() {
@@ -84,5 +251,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn missing_provider_does_not_break_other_providers() {
+        let mut runner = MockRunner::new();
+        runner.register_ok("codex", &["--version"], 0, "codex 0.1.0\n");
+        runner.register_ok(
+            "codex",
+            &["login", "status"],
+            0,
+            "Logged in using ChatGPT\n",
+        );
+
+        let statuses = inspect_all(&runner, None);
+        assert_eq!(statuses.len(), 4);
+        assert!(matches!(
+            statuses[0].install,
+            InstallStatus::Installed { .. }
+        ));
+        assert!(matches!(statuses[1].install, InstallStatus::NotInstalled));
+        assert!(matches!(statuses[2].install, InstallStatus::NotInstalled));
+        assert!(matches!(statuses[3].install, InstallStatus::NotInstalled));
     }
 }

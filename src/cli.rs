@@ -40,6 +40,12 @@ pub enum Commands {
         #[command(subcommand)]
         action: BackupAction,
     },
+    /// Inspect installed AI coding providers and supported authentication status.
+    Status {
+        /// Filter status check to a single provider.
+        #[arg(long, value_enum)]
+        provider: Option<ProviderId>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -199,6 +205,17 @@ mod tests {
             Ok(Cli {
                 command: Commands::Backup {
                     action: BackupAction::Restore { dry_run: true, .. }
+                },
+                ..
+            })
+        ));
+
+        let status = Cli::try_parse_from(["agentdeck", "status", "--provider", "claude"]);
+        assert!(matches!(
+            status,
+            Ok(Cli {
+                command: Commands::Status {
+                    provider: Some(ProviderId::Claude)
                 },
                 ..
             })

@@ -85,6 +85,8 @@ Exit criteria:
 
 ### M3 — Provider Integration
 
+Status: Completed
+
 Planned scope:
 - Implement adapters independently.
 - Start with the provider that has the clearest supported interfaces.
