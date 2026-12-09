@@ -11,7 +11,7 @@ Supported platforms:
 Supported providers:
 - OpenAI Codex
 - Anthropic Claude Code
-- Google Antigravity
+- Google Antigravity (Tryin)
 - Google Gemini CLI
 
 ## Core Principles
