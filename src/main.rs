@@ -1,7 +1,9 @@
+mod account;
 mod cli;
 mod commands;
 mod error;
 mod logging;
+mod providers;
 mod storage;
 mod system;
 

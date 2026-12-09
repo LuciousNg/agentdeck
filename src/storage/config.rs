@@ -1,11 +1,12 @@
 use std::fmt;
-use std::fs::{self, DirBuilder, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
+use crate::storage::{create_private_dir, write_new_private_file};
 use crate::system::paths::AppPaths;
 
 const MIN_REFRESH_INTERVAL_SECS: u64 = 5;
@@ -117,52 +118,14 @@ impl AppConfig {
     /// Writes the default configuration file to `path` if it does not already exist.
     pub fn write_default(path: &Path) -> Result<(), AppError> {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            create_private_dir(parent)?;
+            create_private_dir(parent, "create configuration directory")?;
         }
 
         let content =
             toml::to_string_pretty(&Self::default()).map_err(AppError::ConfigSerialize)?;
 
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-
-        let mut file = options.open(path).map_err(|err| {
-            if err.kind() == io::ErrorKind::AlreadyExists {
-                AppError::ConfigAlreadyExists(path.to_path_buf())
-            } else {
-                AppError::io("write configuration file", Some(path.to_path_buf()), err)
-            }
-        })?;
-
-        file.write_all(content.as_bytes()).map_err(|err| {
-            AppError::io("write configuration file", Some(path.to_path_buf()), err)
-        })?;
-
-        Ok(())
+        write_new_private_file(path, &content, "write configuration file")
     }
-}
-
-fn create_private_dir(path: &Path) -> Result<(), AppError> {
-    let mut builder = DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-
-    builder.create(path).map_err(|err| {
-        AppError::io(
-            "create configuration directory",
-            Some(path.to_path_buf()),
-            err,
-        )
-    })
 }
 
 #[cfg(test)]
@@ -260,6 +223,7 @@ mod tests {
             config_dir: PathBuf::from("/tmp/unused"),
             data_dir: PathBuf::from("/tmp/unused"),
             config_file: missing.clone(),
+            accounts_file: PathBuf::from("/tmp/unused/accounts.toml"),
             has_config_override: true,
         };
 
@@ -274,6 +238,7 @@ mod tests {
             config_dir: PathBuf::from("/tmp/unused"),
             data_dir: PathBuf::from("/tmp/unused"),
             config_file: missing,
+            accounts_file: PathBuf::from("/tmp/unused/accounts.toml"),
             has_config_override: false,
         };
 

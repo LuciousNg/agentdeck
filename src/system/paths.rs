@@ -6,6 +6,7 @@ use crate::error::AppError;
 
 const APP_DIR_NAME: &str = "agentdeck";
 const CONFIG_FILE_NAME: &str = "config.toml";
+const ACCOUNTS_FILE_NAME: &str = "accounts.toml";
 
 /// Platform-aware configuration and data directories for AgentDeck.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,6 +14,7 @@ pub struct AppPaths {
     pub config_dir: PathBuf,
     pub data_dir: PathBuf,
     pub config_file: PathBuf,
+    pub accounts_file: PathBuf,
     pub has_config_override: bool,
 }
 
@@ -21,6 +23,7 @@ impl AppPaths {
     pub fn resolve(config_override: Option<&Path>) -> Result<Self, AppError> {
         let config_dir = resolve_config_dir()?;
         let data_dir = resolve_data_dir()?;
+        let accounts_file = data_dir.join(ACCOUNTS_FILE_NAME);
         let (config_file, has_config_override) = match config_override {
             Some(path) => {
                 if path.as_os_str().is_empty() {
@@ -37,6 +40,7 @@ impl AppPaths {
             config_dir,
             data_dir,
             config_file,
+            accounts_file,
             has_config_override,
         })
     }

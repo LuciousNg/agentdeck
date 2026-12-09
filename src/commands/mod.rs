@@ -1,3 +1,5 @@
+pub mod account;
+pub mod backup;
 pub mod config;
 
 use crate::cli::Commands;
@@ -9,5 +11,7 @@ use crate::system::paths::AppPaths;
 pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), AppError> {
     match command {
         Commands::Config { action } => config::execute(action, paths, logger),
+        Commands::Account { action } => account::execute(action, paths, logger),
+        Commands::Backup { action } => backup::execute(action, paths, logger),
     }
 }

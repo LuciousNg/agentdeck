@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+use crate::providers::ProviderId;
+
 #[derive(Debug, Parser)]
 #[command(
     name = "agentdeck",
@@ -28,6 +30,16 @@ pub enum Commands {
         #[command(subcommand)]
         action: ConfigAction,
     },
+    /// Manage AgentDeck account profiles and aliases.
+    Account {
+        #[command(subcommand)]
+        action: AccountAction,
+    },
+    /// Export and restore AgentDeck metadata backups (excludes provider credentials).
+    Backup {
+        #[command(subcommand)]
+        action: BackupAction,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -40,6 +52,73 @@ pub enum ConfigAction {
     Show,
     /// Load and validate the active configuration file.
     Validate,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AccountAction {
+    /// List AgentDeck-managed account profiles.
+    List {
+        /// Filter profiles by provider.
+        #[arg(long, value_enum)]
+        provider: Option<ProviderId>,
+    },
+    /// Add a new AgentDeck-managed account profile.
+    Add {
+        /// Target provider.
+        #[arg(value_enum)]
+        provider: ProviderId,
+        /// Short unique alias for this profile.
+        alias: String,
+        /// Optional human-readable label.
+        #[arg(long)]
+        label: Option<String>,
+        /// Optional non-secret provider account reference.
+        #[arg(long)]
+        reference: Option<String>,
+    },
+    /// Rename an existing AgentDeck account profile alias.
+    Rename {
+        /// Target provider.
+        #[arg(value_enum)]
+        provider: ProviderId,
+        /// Existing profile alias.
+        old_alias: String,
+        /// New profile alias.
+        new_alias: String,
+    },
+    /// Remove an AgentDeck account profile.
+    Remove {
+        /// Target provider.
+        #[arg(value_enum)]
+        provider: ProviderId,
+        /// Profile alias to remove.
+        alias: String,
+    },
+    /// Attempt to switch the active account for a provider (reports unsupported capabilities honestly).
+    Switch {
+        /// Target provider.
+        #[arg(value_enum)]
+        provider: ProviderId,
+        /// Profile alias to switch to.
+        alias: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BackupAction {
+    /// Export AgentDeck configuration and account metadata to a TOML backup file.
+    Export {
+        /// Destination backup file path.
+        path: PathBuf,
+    },
+    /// Validate and restore AgentDeck configuration and account metadata from a backup file.
+    Restore {
+        /// Source backup file path.
+        path: PathBuf,
+        /// Preview what would be imported without modifying local files.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[cfg(test)]
@@ -83,6 +162,43 @@ mod tests {
             Ok(Cli {
                 command: Commands::Config {
                     action: ConfigAction::Show
+                },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn parses_account_and_backup_commands() {
+        let add = Cli::try_parse_from([
+            "agentdeck",
+            "account",
+            "add",
+            "codex",
+            "work",
+            "--label",
+            "Work Profile",
+        ]);
+        assert!(matches!(
+            add,
+            Ok(Cli {
+                command: Commands::Account {
+                    action: AccountAction::Add {
+                        provider: ProviderId::Codex,
+                        ..
+                    }
+                },
+                ..
+            })
+        ));
+
+        let restore =
+            Cli::try_parse_from(["agentdeck", "backup", "restore", "backup.toml", "--dry-run"]);
+        assert!(matches!(
+            restore,
+            Ok(Cli {
+                command: Commands::Backup {
+                    action: BackupAction::Restore { dry_run: true, .. }
                 },
                 ..
             })

@@ -26,6 +26,25 @@ pub enum AppError {
     ConfigAlreadyExists(PathBuf),
     /// Explicitly specified configuration file does not exist.
     ConfigNotFound(PathBuf),
+    /// Account metadata failed validation.
+    AccountValidation(String),
+    /// Account profile already exists for the given provider and alias.
+    AccountAlreadyExists { provider: String, alias: String },
+    /// Account profile was not found for the given provider and alias.
+    AccountNotFound { provider: String, alias: String },
+    /// Provider does not support the requested capability natively.
+    UnsupportedCapability {
+        provider: String,
+        capability: String,
+        guidance: String,
+    },
+    /// Failed to parse TOML backup file.
+    BackupParse {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+    /// Backup file failed schema or semantic validation.
+    BackupValidation(String),
 }
 
 impl AppError {
@@ -78,6 +97,33 @@ impl fmt::Display for AppError {
                     path.display()
                 )
             }
+            Self::AccountValidation(msg) => write!(f, "account validation error: {msg}"),
+            Self::AccountAlreadyExists { provider, alias } => {
+                write!(
+                    f,
+                    "account profile '{alias}' already exists for provider '{provider}'"
+                )
+            }
+            Self::AccountNotFound { provider, alias } => {
+                write!(
+                    f,
+                    "account profile '{alias}' not found for provider '{provider}'"
+                )
+            }
+            Self::UnsupportedCapability {
+                provider,
+                capability,
+                guidance,
+            } => {
+                write!(
+                    f,
+                    "{capability} is not supported natively for '{provider}': {guidance}"
+                )
+            }
+            Self::BackupParse { path, source } => {
+                write!(f, "invalid backup syntax in '{}': {source}", path.display())
+            }
+            Self::BackupValidation(msg) => write!(f, "backup validation error: {msg}"),
         }
     }
 }
@@ -86,12 +132,17 @@ impl std::error::Error for AppError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
-            Self::ConfigParse { source, .. } => Some(source),
+            Self::ConfigParse { source, .. } | Self::BackupParse { source, .. } => Some(source),
             Self::ConfigSerialize(source) => Some(source),
             Self::PathResolution(_)
             | Self::ConfigValidation(_)
             | Self::ConfigAlreadyExists(_)
-            | Self::ConfigNotFound(_) => None,
+            | Self::ConfigNotFound(_)
+            | Self::AccountValidation(_)
+            | Self::AccountAlreadyExists { .. }
+            | Self::AccountNotFound { .. }
+            | Self::UnsupportedCapability { .. }
+            | Self::BackupValidation(_) => None,
         }
     }
 }

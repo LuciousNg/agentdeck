@@ -70,6 +70,8 @@ Exit criteria:
 
 ### M2 — Account Management
 
+Status: Completed
+
 Planned scope:
 - Define account profile and alias model.
 - Implement list, add, rename, and remove for AgentDeck-managed profiles.
