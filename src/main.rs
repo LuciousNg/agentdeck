@@ -6,6 +6,7 @@ mod logging;
 mod providers;
 mod storage;
 mod system;
+mod ui;
 
 use std::process::ExitCode;
 

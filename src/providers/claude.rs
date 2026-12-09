@@ -1,8 +1,13 @@
-use std::path::Path;
+use std::env;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
 use crate::providers::exec::{CommandRunner, DEFAULT_COMMAND_TIMEOUT};
+use crate::providers::usage::{
+    OfficialUsageState, ProviderUsageReport, UsageMetric, UsageSource, count_local_metadata_files,
+    user_home_dir,
+};
 use crate::providers::{
     AuthStatus, InstallStatus, ProviderAdapter, ProviderId, ProviderStatus,
     detect_cli_installation, first_non_empty_line,
@@ -46,6 +51,40 @@ impl ProviderAdapter for ClaudeAdapter {
             switch_support: ProviderId::Claude.switch_support(),
         }
     }
+}
+
+pub fn collect_usage(_runner: &dyn CommandRunner, observed_at: &str) -> ProviderUsageReport {
+    let mut metrics = Vec::new();
+    if let Some(claude_dir) = resolve_claude_projects_root()
+        && let Some(count) =
+            count_local_metadata_files(&claude_dir.join("projects"), &["credentials.json"])
+    {
+        metrics.push(UsageMetric {
+            source: UsageSource::LocalSession,
+            name: "local_project_files".to_string(),
+            value: count.to_string(),
+            unit: "files".to_string(),
+            reset_at: None,
+            note: Some("metadata file count under Claude projects directory".to_string()),
+        });
+    }
+
+    ProviderUsageReport {
+        provider: ProviderId::Claude,
+        display_name: ProviderId::Claude.display_name(),
+        official_state: OfficialUsageState::Unsupported {
+            reason: "Anthropic Claude Code has no non-interactive usage CLI subcommand (interactive /usage only)",
+        },
+        metrics,
+        observed_at: observed_at.to_string(),
+    }
+}
+
+fn resolve_claude_projects_root() -> Option<PathBuf> {
+    if let Some(custom) = env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(custom));
+    }
+    user_home_dir().map(|home| home.join(".claude"))
 }
 
 fn check_auth(runner: &dyn CommandRunner, executable: &Path) -> AuthStatus {

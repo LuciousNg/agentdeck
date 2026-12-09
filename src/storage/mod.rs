@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod backup;
 pub mod config;
+pub mod usage_history;
 
 use std::fmt::Write as _;
 use std::fs::{DirBuilder, OpenOptions};

@@ -2,11 +2,13 @@ pub mod account;
 pub mod backup;
 pub mod config;
 pub mod status;
+pub mod usage;
 
 use crate::cli::Commands;
 use crate::error::AppError;
 use crate::logging::Logger;
 use crate::system::paths::AppPaths;
+use crate::ui;
 
 /// Dispatches the parsed CLI command.
 pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), AppError> {
@@ -15,5 +17,11 @@ pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), Ap
         Commands::Account { action } => account::execute(action, paths, logger),
         Commands::Backup { action } => backup::execute(action, paths, logger),
         Commands::Status { provider } => status::execute(provider, paths, logger),
+        Commands::Usage {
+            provider,
+            record,
+            action,
+        } => usage::execute(provider, record, action, paths, logger),
+        Commands::Tui => ui::run(paths, logger),
     }
 }

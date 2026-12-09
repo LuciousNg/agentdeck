@@ -46,6 +46,32 @@ pub enum Commands {
         #[arg(long, value_enum)]
         provider: Option<ProviderId>,
     },
+    /// Inspect supported provider usage and local session metadata.
+    Usage {
+        /// Filter usage check to a single provider.
+        #[arg(long, value_enum)]
+        provider: Option<ProviderId>,
+        /// Record collected metrics into local usage history.
+        #[arg(long)]
+        record: bool,
+        #[command(subcommand)]
+        action: Option<UsageAction>,
+    },
+    /// Launch the compact interactive terminal interface.
+    Tui,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum UsageAction {
+    /// View recorded usage snapshots from local history.
+    History {
+        /// Filter history entries by provider.
+        #[arg(long, value_enum)]
+        provider: Option<ProviderId>,
+        /// Maximum number of recent entries to display.
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -217,6 +243,28 @@ mod tests {
                 command: Commands::Status {
                     provider: Some(ProviderId::Claude)
                 },
+                ..
+            })
+        ));
+
+        let usage = Cli::try_parse_from(["agentdeck", "usage", "--record"]);
+        assert!(matches!(
+            usage,
+            Ok(Cli {
+                command: Commands::Usage {
+                    record: true,
+                    action: None,
+                    ..
+                },
+                ..
+            })
+        ));
+
+        let tui = Cli::try_parse_from(["agentdeck", "tui"]);
+        assert!(matches!(
+            tui,
+            Ok(Cli {
+                command: Commands::Tui,
                 ..
             })
         ));

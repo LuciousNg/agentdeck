@@ -161,6 +161,7 @@ mod tests {
             data_dir: base.join("data"),
             config_file: base.join("cfg/config.toml"),
             accounts_file: base.join("data/accounts.toml"),
+            usage_history_file: base.join("data/usage_history.toml"),
             has_config_override: false,
         }
     }

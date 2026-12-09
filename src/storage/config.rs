@@ -224,6 +224,7 @@ mod tests {
             data_dir: PathBuf::from("/tmp/unused"),
             config_file: missing.clone(),
             accounts_file: PathBuf::from("/tmp/unused/accounts.toml"),
+            usage_history_file: PathBuf::from("/tmp/unused/usage_history.toml"),
             has_config_override: true,
         };
 
@@ -239,6 +240,7 @@ mod tests {
             data_dir: PathBuf::from("/tmp/unused"),
             config_file: missing,
             accounts_file: PathBuf::from("/tmp/unused/accounts.toml"),
+            usage_history_file: PathBuf::from("/tmp/unused/usage_history.toml"),
             has_config_override: false,
         };
 

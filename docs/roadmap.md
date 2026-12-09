@@ -100,6 +100,8 @@ Exit criteria:
 
 ### M4 — Usage Monitor and TUI
 
+Status: Completed
+
 Planned scope:
 - Collect supported usage data.
 - Preserve data source and metric units.

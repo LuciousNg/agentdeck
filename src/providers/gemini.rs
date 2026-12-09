@@ -1,4 +1,8 @@
 use crate::providers::exec::CommandRunner;
+use crate::providers::usage::{
+    OfficialUsageState, ProviderUsageReport, UsageMetric, UsageSource, count_local_metadata_files,
+    user_home_dir,
+};
 use crate::providers::{
     AuthStatus, ProviderAdapter, ProviderId, ProviderStatus, detect_cli_installation,
 };
@@ -26,6 +30,33 @@ impl ProviderAdapter for GeminiAdapter {
             auth,
             switch_support: ProviderId::Gemini.switch_support(),
         }
+    }
+}
+
+pub fn collect_usage(_runner: &dyn CommandRunner, observed_at: &str) -> ProviderUsageReport {
+    let mut metrics = Vec::new();
+    if let Some(home) = user_home_dir()
+        && let Some(count) =
+            count_local_metadata_files(&home.join(".gemini"), &["oauth_creds.json"])
+    {
+        metrics.push(UsageMetric {
+            source: UsageSource::LocalSession,
+            name: "local_state_files".to_string(),
+            value: count.to_string(),
+            unit: "files".to_string(),
+            reset_at: None,
+            note: Some("non-credential file count under ~/.gemini".to_string()),
+        });
+    }
+
+    ProviderUsageReport {
+        provider: ProviderId::Gemini,
+        display_name: ProviderId::Gemini.display_name(),
+        official_state: OfficialUsageState::Unsupported {
+            reason: "Google Gemini CLI has no non-interactive usage CLI subcommand (interactive /stats only)",
+        },
+        metrics,
+        observed_at: observed_at.to_string(),
     }
 }
 

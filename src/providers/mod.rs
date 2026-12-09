@@ -3,6 +3,7 @@ pub mod claude;
 pub mod codex;
 pub mod exec;
 pub mod gemini;
+pub mod usage;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
