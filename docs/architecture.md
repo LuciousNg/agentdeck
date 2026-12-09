@@ -78,7 +78,7 @@ Potential responsibilities:
 - Detect whether the provider CLI or application is installed.
 - Report detected version and executable path where available.
 - Check authentication status using a supported mechanism.
-- List or manage account profiles only where the provider supports it.
+- Manage account profiles only where the provider supports it.
 - Collect usage data only from a documented or otherwise explicitly approved source.
 
 Do not make account switching a mandatory adapter capability. Some providers may not expose a supported account-switching interface.
