@@ -1,11 +1,12 @@
+use serde::Serialize;
+
 use crate::account::AccountProfile;
 use crate::cli::AccountAction;
 use crate::error::AppError;
 use crate::logging::Logger;
-use crate::providers::SwitchSupport;
+use crate::providers::{ProviderId, SwitchSupport};
 use crate::storage::accounts::{load_accounts, save_accounts};
 use crate::storage::config::{AppConfig, OutputFormat};
-use crate::storage::escape_json_str;
 use crate::system::paths::AppPaths;
 
 /// Executes `agentdeck account` subcommands.
@@ -28,8 +29,11 @@ pub fn execute(action: AccountAction, paths: &AppPaths, logger: Logger) -> Resul
                     }
                 }
                 OutputFormat::Json => {
-                    let items: Vec<String> = profiles.iter().map(|p| profile_to_json(p)).collect();
-                    println!("[{}]", items.join(","));
+                    let items: Vec<ProfileJson<'_>> =
+                        profiles.into_iter().map(ProfileJson::from).collect();
+                    let json = serde_json::to_string(&items)
+                        .map_err(|err| AppError::serialize("JSON output", err))?;
+                    println!("{json}");
                 }
             }
             Ok(())
@@ -117,30 +121,28 @@ fn print_profile_text(profile: &AccountProfile) {
     println!("{}", parts.join(" | "));
 }
 
-fn json_opt_str(value: Option<&str>) -> String {
-    match value {
-        Some(v) => format!("\"{}\"", escape_json_str(v)),
-        None => "null".to_string(),
-    }
+/// JSON view of a profile that always emits every field, using `null` for missing values.
+#[derive(Serialize)]
+struct ProfileJson<'a> {
+    provider: ProviderId,
+    alias: &'a str,
+    display_label: Option<&'a str>,
+    provider_account_reference: Option<&'a str>,
+    is_active: Option<bool>,
+    created_at: &'a str,
+    updated_at: &'a str,
 }
 
-fn json_opt_bool(value: Option<bool>) -> &'static str {
-    match value {
-        Some(true) => "true",
-        Some(false) => "false",
-        None => "null",
+impl<'a> From<&'a AccountProfile> for ProfileJson<'a> {
+    fn from(profile: &'a AccountProfile) -> Self {
+        Self {
+            provider: profile.provider,
+            alias: &profile.alias,
+            display_label: profile.display_label.as_deref(),
+            provider_account_reference: profile.provider_account_reference.as_deref(),
+            is_active: profile.is_active,
+            created_at: &profile.created_at,
+            updated_at: &profile.updated_at,
+        }
     }
-}
-
-fn profile_to_json(profile: &AccountProfile) -> String {
-    format!(
-        "{{\"provider\":\"{}\",\"alias\":\"{}\",\"display_label\":{},\"provider_account_reference\":{},\"is_active\":{},\"created_at\":\"{}\",\"updated_at\":\"{}\"}}",
-        profile.provider,
-        escape_json_str(&profile.alias),
-        json_opt_str(profile.display_label.as_deref()),
-        json_opt_str(profile.provider_account_reference.as_deref()),
-        json_opt_bool(profile.is_active),
-        escape_json_str(&profile.created_at),
-        escape_json_str(&profile.updated_at),
-    )
 }

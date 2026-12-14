@@ -3,7 +3,6 @@ pub mod backup;
 pub mod config;
 pub mod usage_history;
 
-use std::fmt::Write as _;
 use std::fs::{DirBuilder, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
@@ -68,22 +67,4 @@ pub(crate) fn write_private_file(path: &Path, content: &str, action: &str) -> Re
 
     file.write_all(content.as_bytes())
         .map_err(|err| AppError::io(action, Some(path.to_path_buf()), err))
-}
-
-pub(crate) fn escape_json_str(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out
 }

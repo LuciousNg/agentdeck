@@ -32,10 +32,12 @@ pub fn load_accounts(path: &Path) -> Result<AccountStore, AppError> {
         }
     };
 
-    let file: AccountsFile = toml::from_str(&content).map_err(|source| AppError::ConfigParse {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let file: AccountsFile =
+        toml::from_str(&content).map_err(|source| AppError::MetadataParse {
+            file: "accounts",
+            path: path.to_path_buf(),
+            source: Box::new(source),
+        })?;
 
     if file.schema_version != ACCOUNTS_SCHEMA_VERSION {
         return Err(AppError::AccountValidation(format!(
@@ -54,7 +56,8 @@ pub fn save_accounts(path: &Path, store: &AccountStore) -> Result<(), AppError> 
         schema_version: ACCOUNTS_SCHEMA_VERSION,
         accounts: store.profiles().to_vec(),
     };
-    let content = toml::to_string_pretty(&payload).map_err(AppError::ConfigSerialize)?;
+    let content = toml::to_string_pretty(&payload)
+        .map_err(|err| AppError::serialize("accounts metadata", err))?;
     write_private_file(path, &content, "write accounts metadata file")
 }
 

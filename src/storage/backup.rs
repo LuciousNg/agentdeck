@@ -60,7 +60,8 @@ pub fn export_backup(paths: &AppPaths, dest: &Path) -> Result<BackupExportSummar
         accounts,
     };
 
-    let content = toml::to_string_pretty(&bundle).map_err(AppError::ConfigSerialize)?;
+    let content =
+        toml::to_string_pretty(&bundle).map_err(|err| AppError::serialize("backup", err))?;
     write_private_file(dest, &content, "write backup file")?;
 
     Ok(summary)
@@ -74,7 +75,7 @@ pub fn inspect_backup(src: &Path) -> Result<BackupBundle, AppError> {
     let bundle: BackupBundle =
         toml::from_str(&content).map_err(|source| AppError::BackupParse {
             path: src.to_path_buf(),
-            source,
+            source: Box::new(source),
         })?;
 
     if bundle.backup_version != BACKUP_FORMAT_VERSION {
@@ -102,7 +103,8 @@ pub fn restore_backup(paths: &AppPaths, bundle: &BackupBundle) -> Result<Restore
         if let Some(bak) = preserve_existing_file(&paths.config_file)? {
             preserved_backups.push(bak);
         }
-        let cfg_toml = toml::to_string_pretty(cfg).map_err(AppError::ConfigSerialize)?;
+        let cfg_toml =
+            toml::to_string_pretty(cfg).map_err(|err| AppError::serialize("configuration", err))?;
         write_private_file(&paths.config_file, &cfg_toml, "restore configuration file")?;
     }
 

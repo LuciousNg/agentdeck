@@ -31,9 +31,8 @@ pub fn execute(
             }
         }
         OutputFormat::Json => {
-            let serialized = serde_json::to_string(&statuses).map_err(|err| {
-                AppError::ConfigValidation(format!("json serialization error: {err}"))
-            })?;
+            let serialized = serde_json::to_string(&statuses)
+                .map_err(|err| AppError::serialize("JSON output", err))?;
             println!("{serialized}");
         }
     }

@@ -53,9 +53,8 @@ pub fn execute(
                 }
             }
             OutputFormat::Json => {
-                let json = serde_json::to_string(slice).map_err(|err| {
-                    AppError::ConfigValidation(format!("json serialization error: {err}"))
-                })?;
+                let json = serde_json::to_string(slice)
+                    .map_err(|err| AppError::serialize("JSON output", err))?;
                 println!("{json}");
             }
         }
@@ -87,9 +86,8 @@ pub fn execute(
             }
         }
         OutputFormat::Json => {
-            let json = serde_json::to_string(&reports).map_err(|err| {
-                AppError::ConfigValidation(format!("json serialization error: {err}"))
-            })?;
+            let json = serde_json::to_string(&reports)
+                .map_err(|err| AppError::serialize("JSON output", err))?;
             println!("{json}");
         }
     }

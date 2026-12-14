@@ -47,13 +47,14 @@ pub fn load_usage_history(path: &Path) -> Result<Vec<UsageSnapshot>, AppError> {
     };
 
     let file: UsageHistoryFile =
-        toml::from_str(&content).map_err(|source| AppError::ConfigParse {
+        toml::from_str(&content).map_err(|source| AppError::MetadataParse {
+            file: "usage history",
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         })?;
 
     if file.schema_version != USAGE_HISTORY_SCHEMA_VERSION {
-        return Err(AppError::ConfigValidation(format!(
+        return Err(AppError::MetadataValidation(format!(
             "unsupported usage history schema_version {}; expected {USAGE_HISTORY_SCHEMA_VERSION}",
             file.schema_version
         )));
@@ -93,7 +94,8 @@ pub fn append_usage_reports(
         schema_version: USAGE_HISTORY_SCHEMA_VERSION,
         snapshots,
     };
-    let content = toml::to_string_pretty(&payload).map_err(AppError::ConfigSerialize)?;
+    let content = toml::to_string_pretty(&payload)
+        .map_err(|err| AppError::serialize("usage history", err))?;
     write_private_file(path, &content, "write usage history file")?;
 
     Ok(added)

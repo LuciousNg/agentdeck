@@ -1,8 +1,9 @@
+use serde::Serialize;
+
 use crate::cli::ConfigAction;
 use crate::error::AppError;
 use crate::logging::Logger;
 use crate::storage::config::{AppConfig, OutputFormat};
-use crate::storage::escape_json_str;
 use crate::system::paths::AppPaths;
 
 /// Executes `agentdeck config` subcommands.
@@ -37,11 +38,15 @@ pub fn execute(action: ConfigAction, paths: &AppPaths, logger: Logger) -> Result
                     println!("refresh_interval_secs: {}", cfg.refresh_interval_secs);
                 }
                 OutputFormat::Json => {
-                    let config_file = escape_json_str(&paths.config_file.display().to_string());
-                    println!(
-                        "{{\"source\":\"{source}\",\"config_file\":\"{config_file}\",\"output_format\":\"{}\",\"refresh_interval_secs\":{}}}",
-                        cfg.output_format, cfg.refresh_interval_secs
-                    );
+                    let view = ConfigShowJson {
+                        source,
+                        config_file: paths.config_file.display().to_string(),
+                        output_format: cfg.output_format,
+                        refresh_interval_secs: cfg.refresh_interval_secs,
+                    };
+                    let json = serde_json::to_string(&view)
+                        .map_err(|err| AppError::serialize("JSON output", err))?;
+                    println!("{json}");
                 }
             }
             Ok(())
@@ -65,4 +70,12 @@ pub fn execute(action: ConfigAction, paths: &AppPaths, logger: Logger) -> Result
             Ok(())
         }
     }
+}
+
+#[derive(Serialize)]
+struct ConfigShowJson {
+    source: &'static str,
+    config_file: String,
+    output_format: OutputFormat,
+    refresh_interval_secs: u64,
 }

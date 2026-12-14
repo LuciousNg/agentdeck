@@ -16,10 +16,18 @@ pub enum AppError {
     /// Failed to parse TOML configuration.
     ConfigParse {
         path: PathBuf,
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
-    /// Failed to serialize TOML configuration.
-    ConfigSerialize(toml::ser::Error),
+    /// Failed to parse an AgentDeck metadata file (accounts or usage history).
+    MetadataParse {
+        file: &'static str,
+        path: PathBuf,
+        source: Box<toml::de::Error>,
+    },
+    /// AgentDeck metadata file failed schema validation.
+    MetadataValidation(String),
+    /// Failed to serialize data for storage or output.
+    Serialize { what: &'static str, message: String },
     /// Configuration failed semantic validation.
     ConfigValidation(String),
     /// Requested configuration file already exists when creating a new one.
@@ -41,7 +49,7 @@ pub enum AppError {
     /// Failed to parse TOML backup file.
     BackupParse {
         path: PathBuf,
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
     /// Backup file failed schema or semantic validation.
     BackupValidation(String),
@@ -53,6 +61,13 @@ impl AppError {
             action: action.into(),
             path,
             source,
+        }
+    }
+
+    pub fn serialize(what: &'static str, err: impl fmt::Display) -> Self {
+        Self::Serialize {
+            what,
+            message: err.to_string(),
         }
     }
 }
@@ -78,8 +93,12 @@ impl fmt::Display for AppError {
                     path.display()
                 )
             }
-            Self::ConfigSerialize(source) => {
-                write!(f, "failed to serialize configuration: {source}")
+            Self::MetadataParse { file, path, source } => {
+                write!(f, "invalid {file} syntax in '{}': {source}", path.display())
+            }
+            Self::MetadataValidation(msg) => write!(f, "metadata validation error: {msg}"),
+            Self::Serialize { what, message } => {
+                write!(f, "failed to serialize {what}: {message}")
             }
             Self::ConfigValidation(msg) => write!(f, "configuration validation error: {msg}"),
             Self::ConfigAlreadyExists(path) => {
@@ -132,8 +151,9 @@ impl std::error::Error for AppError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
-            Self::ConfigParse { source, .. } | Self::BackupParse { source, .. } => Some(source),
-            Self::ConfigSerialize(source) => Some(source),
+            Self::ConfigParse { source, .. }
+            | Self::BackupParse { source, .. }
+            | Self::MetadataParse { source, .. } => Some(source.as_ref()),
             Self::PathResolution(_)
             | Self::ConfigValidation(_)
             | Self::ConfigAlreadyExists(_)
@@ -142,7 +162,9 @@ impl std::error::Error for AppError {
             | Self::AccountAlreadyExists { .. }
             | Self::AccountNotFound { .. }
             | Self::UnsupportedCapability { .. }
-            | Self::BackupValidation(_) => None,
+            | Self::BackupValidation(_)
+            | Self::MetadataValidation(_)
+            | Self::Serialize { .. } => None,
         }
     }
 }

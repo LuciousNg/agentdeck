@@ -94,7 +94,7 @@ impl AppConfig {
     fn parse_and_validate(path: &Path, content: &str) -> Result<Self, AppError> {
         let cfg: Self = toml::from_str(content).map_err(|source| AppError::ConfigParse {
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         })?;
 
         cfg.validate()?;
@@ -121,8 +121,8 @@ impl AppConfig {
             create_private_dir(parent, "create configuration directory")?;
         }
 
-        let content =
-            toml::to_string_pretty(&Self::default()).map_err(AppError::ConfigSerialize)?;
+        let content = toml::to_string_pretty(&Self::default())
+            .map_err(|err| AppError::serialize("configuration", err))?;
 
         write_new_private_file(path, &content, "write configuration file")
     }
