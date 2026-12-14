@@ -2,7 +2,7 @@
 
 All notable changes to AgentDeck are recorded here. The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 14-12-2026
 
 First release for Windows (x86_64) and Ubuntu Linux (x86_64).
 
