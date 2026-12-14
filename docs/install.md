@@ -11,7 +11,7 @@ Download the archive for your platform and its `.sha256` file from the GitHub Re
 1. Verify the checksum in PowerShell and compare it with the `.sha256` file:
 
    ```powershell
-   (Get-FileHash .\agentdeck-v0.2.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower()
+   (Get-FileHash .\agentdeck-v0.3.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256).Hash.ToLower()
    ```
 
 2. Extract the archive and move `agentdeck.exe` to a folder on your `PATH`, for example `%LOCALAPPDATA%\Programs\agentdeck`. Add that folder to the user `PATH` in System Properties if it is not there yet.
@@ -20,9 +20,9 @@ Download the archive for your platform and its `.sha256` file from the GitHub Re
 ### Ubuntu
 
 ```bash
-sha256sum -c agentdeck-v0.2.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar xzf agentdeck-v0.2.0-x86_64-unknown-linux-gnu.tar.gz
-install -m 755 agentdeck-v0.2.0-x86_64-unknown-linux-gnu/agentdeck ~/.local/bin/agentdeck
+sha256sum -c agentdeck-v0.3.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar xzf agentdeck-v0.3.0-x86_64-unknown-linux-gnu.tar.gz
+install -m 755 agentdeck-v0.3.0-x86_64-unknown-linux-gnu/agentdeck ~/.local/bin/agentdeck
 agentdeck --version
 ```
 
@@ -59,5 +59,5 @@ agentdeck status
 ## Making a Release
 
 1. Update `version` in `Cargo.toml` and move the changes in `CHANGELOG.md` under a heading `## [<version>] - <date>`.
-2. Commit, then push a tag that matches the version, for example `git tag v0.2.0` and `git push origin v0.2.0`.
+2. Commit, then push a tag that matches the version, for example `git tag v0.3.0` and `git push origin v0.3.0`.
 3. The `Release` workflow checks that the tag matches `Cargo.toml`, runs formatting, linting, and tests, builds both platforms with `--locked`, and publishes the archives with SHA-256 checksums and the changelog section as release notes.
