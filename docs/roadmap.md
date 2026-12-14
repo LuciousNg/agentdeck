@@ -123,10 +123,13 @@ Done so far:
 - Release workflow builds Windows and Ubuntu archives with `--locked` and SHA-256 checksums when a `v*` tag is pushed.
 - Installation, uninstallation, and release steps documented in `docs/install.md`; changes recorded in `CHANGELOG.md`.
 
+- First tagged release `v0.1.0` pushed (2026-12-14).
+- Manual run on a real Ubuntu machine: `status`, `usage`, `account`, `backup`, `config`, and `data delete` work; config and data files are created with mode `600` and the profiles directory with `700`; XDG paths are respected.
+- `agy usage --json` verified against a local agy 1.5.27 installation (weekly quota parsed as `official`).
+
 Remaining:
-- First tagged release (`v0.1.0`) and a check of the published archives.
-- Manual run on a real Ubuntu machine (TUI, file permissions, XDG paths).
-- Verify `agy usage --json` against output from a local agy installation.
+- Manual check of the interactive TUI (`agentdeck tui`) on Ubuntu and Windows.
+- Check the archives and checksums published on the GitHub Releases page for `v0.1.0`.
 
 Planned scope:
 - Test Windows and Ubuntu.
