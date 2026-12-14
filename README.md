@@ -33,6 +33,10 @@ Provider capabilities depend on officially supported interfaces and locally avai
 
 See `docs/provider-support.md` for the per-provider capability matrix.
 
+## Installation
+
+See `docs/install.md` for release archives, building from source, and uninstalling.
+
 ## Usage
 
 ```bash

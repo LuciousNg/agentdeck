@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 description = "Personal cross-platform terminal tool for managing AI coding providers and accounts"
 license = "MIT"
+repository = "https://github.com/LuciousNg/agentdeck"
+readme = "README.md"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
@@ -12,3 +14,8 @@ ratatui = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

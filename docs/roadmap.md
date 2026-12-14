@@ -119,6 +119,14 @@ Status: In progress
 
 Done so far:
 - GitHub Actions CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on Windows and Ubuntu.
+- Credential and data handling reviewed: no provider credentials stored or read, backups and `data delete` exclude provider profile directories.
+- Release workflow builds Windows and Ubuntu archives with `--locked` and SHA-256 checksums when a `v*` tag is pushed.
+- Installation, uninstallation, and release steps documented in `docs/install.md`; changes recorded in `CHANGELOG.md`.
+
+Remaining:
+- First tagged release (`v0.1.0`) and a check of the published archives.
+- Manual run on a real Ubuntu machine (TUI, file permissions, XDG paths).
+- Verify `agy usage --json` against output from a local agy installation.
 
 Planned scope:
 - Test Windows and Ubuntu.

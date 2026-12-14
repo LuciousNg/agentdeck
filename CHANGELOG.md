@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to AgentDeck are recorded here. The format follows Keep a Changelog, and versions follow Semantic Versioning.
+
+## [0.1.0] - Unreleased
+
+First release for Windows (x86_64) and Ubuntu Linux (x86_64).
+
+### Added
+
+- `status`: detect `codex`, `claude`, `agy`, and `gemini` on `PATH`, report versions, and check authentication for Codex (`codex login status`) and Claude Code (`claude auth status`). Antigravity and Gemini CLI report authentication as unsupported.
+- `account`: add, list, rename, and remove AgentDeck profiles. Aliases are validated, and references that look like API keys or tokens are rejected.
+- `account env`: give each Claude Code and Codex profile its own configuration directory and print the `CLAUDE_CONFIG_DIR` or `CODEX_HOME` assignment for PowerShell, POSIX shells, or cmd.
+- `account switch`: report honestly that no provider offers a native switch, with the supported workflow for each provider.
+- `usage`: official quota from `agy usage --json`, local session metadata counts for the other providers, and explicit provenance (`official`, `local_session`, `estimated`, `unsupported`) for every metric. Unavailable data is never shown as zero.
+- `usage --record` and `usage history`: local usage history, capped at 200 entries.
+- `backup export` and `backup restore [--dry-run]`: TOML backups of configuration and account metadata. Restore keeps earlier files as `.bak`, `.bak.1`, and so on.
+- `data delete [--yes]`: list, then delete, AgentDeck's own local files. Provider data and profile directories are never deleted.
+- `config path|init|show|validate`, `--config`, `--verbose`, and `output_format = "json"` for machine-readable output.
+- `tui`: interactive view of status, accounts, and usage with background and periodic refresh.
+
+### Security
+
+- AgentDeck stores no provider credentials and never reads provider credential files.
+- Provider CLIs run with argument arrays, no shell, and a 5 second timeout.
+- On Windows, executables are resolved only through `PATHEXT`, ignoring extensionless npm shims.
