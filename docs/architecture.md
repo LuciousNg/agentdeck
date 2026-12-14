@@ -139,7 +139,7 @@ Never include secrets, tokens, prompt contents, or sensitive environment values 
 
 Resolved:
 - Account switching: no provider has a native non-interactive switch; Claude Code and Codex support isolated configuration directories (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). See `provider-support.md`.
-- Usage sources: only `agy usage --json` is an official non-interactive source; other providers report local session metadata only.
+- Usage sources: only `agy usage --json` is an official non-interactive source; other providers have no non-interactive quota source, so `agentdeck usage` points to their in-session command (`/status`, `/usage`, `/stats`). The text output of `usage` lists only installed providers; the JSON output (`current` and `history`) keeps every provenance-tagged metric.
 - Storage: TOML files instead of SQLite.
 - TUI: included as a compact read-only view.
 - Adapter interface: `ProviderAdapter` plus per-provider `collect_usage`.
