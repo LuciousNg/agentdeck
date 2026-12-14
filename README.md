@@ -90,6 +90,7 @@ agentdeck usage --history -n 10    # recorded history, last 10 entries
 agentdeck usage --json             # machine-readable output
 agentdeck tui                      # interactive view (alias: agentdeck ui)
 agentdeck status [provider]        # install + auth status (alias: st)
+agentdeck help                     # every command with a quick reference (also: -h)
 ```
 
 Every `usage` run records the result to the local history.

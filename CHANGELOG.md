@@ -2,6 +2,12 @@
 
 All notable changes to AgentDeck are recorded here. The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+
+- `agentdeck help` (and `-h`) ends with a quick reference of the common commands, and lists `usage`, `tui` and `status` first.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

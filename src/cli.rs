@@ -4,13 +4,38 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::providers::ProviderId;
 
+/// Cheat sheet printed under `agentdeck help` / `agentdeck -h`.
+const QUICK_REFERENCE: &str = "\
+Quick reference:
+  Quota
+    agentdeck                        check quota of every installed provider
+    agentdeck u <provider>           one provider (usage, quota)
+    agentdeck u -H [-n 10]           quota history
+    agentdeck u --json               JSON output
+  Interface
+    agentdeck ui                     interactive view (tui)
+  Providers
+    agentdeck st [provider]          install and sign-in status (status)
+  Accounts
+    agentdeck account list           list profiles
+    agentdeck account add <p> <alias> [--label <text>]
+    agentdeck account rename <p> <old> <new>
+    agentdeck account remove <p> <alias>
+    agentdeck account env <p> <alias>    use this profile in the current shell
+  Data
+    agentdeck backup export|restore <file>
+    agentdeck config path|init|show|validate
+    agentdeck data delete [--yes]
+
+Providers: codex, claude (cc), antigravity (agy), gemini
+More: agentdeck help <command>";
+
 #[derive(Debug, Parser)]
 #[command(
     name = "agentdeck",
     version,
     about = "Personal terminal tool for managing AI coding providers and accounts",
-    after_help = "Run 'agentdeck' with no command to check quota for every installed provider.\n\
-Providers: codex, claude (cc), antigravity (agy), gemini"
+    after_help = QUICK_REFERENCE
 )]
 pub struct Cli {
     /// Path to a custom TOML configuration file.
@@ -66,22 +91,25 @@ impl UsageArgs {
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     /// Inspect and manage AgentDeck configuration.
+    #[command(display_order = 6)]
     Config {
         #[command(subcommand)]
         action: ConfigAction,
     },
     /// Manage AgentDeck account profiles and aliases.
+    #[command(display_order = 4)]
     Account {
         #[command(subcommand)]
         action: AccountAction,
     },
     /// Export and restore AgentDeck metadata backups (excludes provider credentials).
+    #[command(display_order = 5)]
     Backup {
         #[command(subcommand)]
         action: BackupAction,
     },
     /// Inspect installed AI coding providers and supported authentication status.
-    #[command(visible_alias = "st")]
+    #[command(visible_alias = "st", display_order = 3)]
     Status {
         /// Only inspect this provider.
         #[arg(value_enum, value_name = "PROVIDER")]
@@ -95,15 +123,16 @@ pub enum Commands {
         provider_flag: Option<ProviderId>,
     },
     /// Check remaining quota now (default command) by asking each provider CLI.
-    #[command(visible_aliases = ["u", "quota"])]
+    #[command(visible_aliases = ["u", "quota"], display_order = 1)]
     Usage(UsageArgs),
     /// Manage AgentDeck's own local files.
+    #[command(display_order = 7)]
     Data {
         #[command(subcommand)]
         action: DataAction,
     },
     /// Launch the compact interactive terminal interface.
-    #[command(visible_alias = "ui")]
+    #[command(visible_alias = "ui", display_order = 2)]
     Tui,
 }
 
@@ -356,6 +385,10 @@ mod tests {
                 ..
             }))
         ));
+
+        let help = Cli::command().render_help().to_string();
+        assert!(help.contains("Quick reference:"), "{help}");
+        assert!(help.find("usage").unwrap_or(usize::MAX) < help.find("config").unwrap_or(0));
 
         for args in [&["agentdeck", "tui"][..], &["agentdeck", "ui"]] {
             let tui = Cli::try_parse_from(args).map(Cli::command_or_default);
