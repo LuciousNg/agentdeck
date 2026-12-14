@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft for M0. The schema is provisional and should be revised after provider research and the first account-management design.
+Accepted. AgentDeck currently uses TOML files instead of SQLite. The SQLite design below is kept as a reference for a future migration if data volume requires it.
 
 ## Storage Goals
 
@@ -13,7 +13,17 @@ AgentDeck is a local-first terminal application. Its storage should be:
 - Free of provider OAuth tokens and other authentication secrets.
 - Limited to metadata needed by AgentDeck.
 
-## Proposed Storage Choices
+## Implemented Storage
+
+| File | Location | Content |
+|---|---|---|
+| `config.toml` | config directory | `output_format`, `refresh_interval_secs` |
+| `accounts.toml` | data directory | `schema_version = 1` and `[[accounts]]` profiles |
+| `usage_history.toml` | data directory | `schema_version = 1` and `[[snapshots]]`, capped at 200 entries |
+
+All files reject unknown fields, validate on load, and are written with private permissions on Unix (`0600` files, `0700` directories). Backups are TOML bundles with `backup_version = 1`, containing the configuration and account profiles only.
+
+## Original Storage Proposal
 
 - SQLite: structured account metadata, provider detection results, and usage snapshots.
 - TOML: user preferences and non-secret application configuration.
@@ -129,10 +139,14 @@ If SQLite is selected:
 
 ## Open Questions
 
-- Is SQLite necessary for the first release, or can initial account metadata live in TOML?
-- Which provider identifiers are safe and stable enough to store?
-- Should usage snapshots have a retention limit?
-- Should backups use a portable JSON format or SQLite export?
+Resolved:
+- SQLite is not necessary for the first release; TOML is used.
+- Usage snapshots are capped at 200 entries.
+- Backups use a portable TOML format.
+
+Open:
+- Which provider identifiers are safe and stable enough to store.
+- A command to delete AgentDeck's local metadata is not implemented yet.
 
 ## Acceptance Criteria
 

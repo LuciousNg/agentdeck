@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft for M0. This document defines the security baseline for the personal AgentDeck application.
+Accepted. This document defines the security baseline for AgentDeck. AgentDeck currently stores no secrets and does not use the OS keyring.
 
 ## Security Goals
 

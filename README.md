@@ -20,31 +20,61 @@ Provider capabilities depend on officially supported interfaces and locally avai
 
 ## Features
 
-Planned features:
+- Detect installed provider CLIs (`codex`, `claude`, `agy`, `gemini`) and their versions.
+- Check authentication status where the provider offers a non-interactive command (Codex, Claude Code).
+- Manage AgentDeck account profiles and aliases (add, list, rename, remove).
+- Report account switching honestly: no provider offers a native non-interactive switch, so AgentDeck shows the provider's supported workflow instead.
+- Collect usage data with explicit provenance (`official`, `local_session`, `estimated`, `unsupported`); official quota is currently available only through `agy usage --json`.
+- Record usage snapshots to a local history (last 200 entries).
+- Export and restore AgentDeck configuration and account metadata (never provider credentials).
+- Compact interactive TUI (`agentdeck tui`) over the same services as the CLI.
 
-- Detect installed AI coding tools.
-- Inspect provider authentication status.
-- Manage account profiles and aliases.
-- Switch accounts through supported provider mechanisms.
-- Monitor usage and quota where reliable data is available.
-- Back up and restore AgentDeck configuration.
-- Provide an interactive terminal interface.
+See `docs/provider-support.md` for the per-provider capability matrix.
+
+## Usage
+
+```bash
+agentdeck status [--provider <codex|claude|antigravity|gemini>]
+agentdeck usage [--provider <id>] [--record]
+agentdeck usage history [--provider <id>] [--limit <n>]
+agentdeck account list [--provider <id>]
+agentdeck account add <provider> <alias> [--label <text>] [--reference <id>]
+agentdeck account rename <provider> <old-alias> <new-alias>
+agentdeck account remove <provider> <alias>
+agentdeck account switch <provider> <alias>
+agentdeck backup export <path>
+agentdeck backup restore <path> [--dry-run]
+agentdeck config <path|init|show|validate>
+agentdeck tui
+```
+
+Global options: `--config <path>` to use a specific configuration file, `-v/--verbose` for diagnostics on stderr.
+
+Set `output_format = "json"` in the configuration file for machine-readable output.
+
+## Data Locations
+
+| File | Windows | Ubuntu |
+|---|---|---|
+| `config.toml` | `%APPDATA%\agentdeck\` | `$XDG_CONFIG_HOME/agentdeck/` or `~/.config/agentdeck/` |
+| `accounts.toml`, `usage_history.toml` | `%LOCALAPPDATA%\agentdeck\` | `$XDG_DATA_HOME/agentdeck/` or `~/.local/share/agentdeck/` |
+
+Run `agentdeck config path` to print the resolved paths. AgentDeck never stores provider OAuth tokens or API keys.
 
 ## Technology Stack
 
-- Rust
+- Rust (edition 2024)
 - clap
-- ratatui
-- SQLite
-- TOML
-- OS-native keyring
+- ratatui and crossterm
+- serde, TOML, and JSON
+- TOML files for configuration and metadata (SQLite is not used; see `docs/database.md`)
 
 ## Development
 
 Requirements:
 
-- Rust toolchain
-- Cargo
+- Rust toolchain (stable) and Cargo
+- Windows: Visual Studio Build Tools with the C++ workload (MSVC linker)
 
 Build, run and test:
 ```bash
@@ -52,7 +82,7 @@ cargo build
 cargo run
 cargo test
 cargo fmt --check
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 ```
 
 ## Project Structure
@@ -83,7 +113,7 @@ docs/
 
 ## Project Status
 
-AgentDeck is under active development. Features and provider integrations are subject to change.
+Milestones M0 to M4 are complete; M5 (testing and release) is in progress. See `docs/roadmap.md`. Features and provider integrations are subject to change.
 
 ## License
 

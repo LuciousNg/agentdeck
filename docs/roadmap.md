@@ -28,7 +28,7 @@ Do not combine several unrelated features into one task.
 
 ### M0 — Research and Architecture
 
-Status: In progress
+Status: Completed
 
 Goals:
 - Research all four providers.
@@ -114,6 +114,11 @@ Exit criteria:
 - TUI uses the same application services as the CLI.
 
 ### M5 — Testing and Release
+
+Status: In progress
+
+Done so far:
+- GitHub Actions CI runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on Windows and Ubuntu.
 
 Planned scope:
 - Test Windows and Ubuntu.

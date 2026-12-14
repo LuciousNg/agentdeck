@@ -54,8 +54,8 @@ Do not mark a capability as supported until the exact command, API, or documente
 - Authentication status command or interface: `claude auth status` (outputs JSON by default, or human-readable with `--text`; exits `0` when logged in and `1` when not; includes `loginExpiresAt` in v2.1.318+). Also supports `claude auth login` (`--email`, `--sso`, `--console`), `claude auth logout`, and `ANTHROPIC_API_KEY` environment variable.
 - Account switching support: Partially verified. No native `switch` subcommand exists, but `CLAUDE_CONFIG_DIR` is supported to isolate separate account configurations cleanly alongside `claude auth login` / `claude auth logout`.
 - Usage or quota source: Partially verified. Interactive `/usage` and `/status` commands exist inside an active session, but no non-interactive `claude usage` CLI subcommand is documented.
-- Local metadata location, if documented: Configuration directory defaults to `~/.config/claude/` on Linux and `%APPDATA%\claude\` on Windows (overridable via `CLAUDE_CONFIG_DIR`). Session/project metadata is stored under `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`). AgentDeck must not read or copy `credentials.json`.
-- Platform differences: Config path differs between Linux (`~/.config/claude/`) and Windows (`%APPDATA%\claude\`).
+- Local metadata location, if documented: Configuration directory defaults to `~/.claude/` on Linux and `%USERPROFILE%\.claude\` on Windows (overridable via `CLAUDE_CONFIG_DIR`). Session/project metadata is stored under `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`). AgentDeck must not read or copy `.credentials.json`.
+- Platform differences: The configuration directory is under the user's home directory on both platforms (`~/.claude/` on Linux, `%USERPROFILE%\.claude\` on Windows).
 - Terms or policy constraints: Subscription logins (`claude.ai`) are bound by consumer/Team plan limits; Console/API key logins are bound by organization API rate limits and workspace spending limits.
 - Known limitations: Active background sessions retain the OAuth token initialized at startup until restarted.
 - Research date: 2026-12-09
@@ -72,6 +72,7 @@ Do not mark a capability as supported until the exact command, API, or documente
 - Platform differences: Uses Windows Credential Manager on Windows and Secret Service (`libsecret`) on Linux.
 - Terms or policy constraints: Subject to Google account tier (Free, Plus, Pro, Ultra) or Google Cloud / Vertex AI enterprise workspace policies.
 - Known limitations: `agy usage --json` is only available for Google Account OAuth logins, not `GEMINI_API_KEY` mode. No dedicated non-interactive `agy auth status` command.
+- Implementation note: The JSON output schema of `agy usage --json` has not been verified against real output. The current parser accepts several candidate field names (`models`/`quotas`/`usage`/`items`, `remainingPercentage`/`remaining`, `resetAt`/`resetsIn`). Replace it with the exact schema once real output is captured.
 - Research date: 2026-12-09
 - Verification status: Verified for installation and `agy usage --json`; Unsupported for non-interactive auth status and account switch.
 

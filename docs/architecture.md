@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft for M0. This document records the proposed architecture, not completed implementation.
+Accepted. Updated after M4 to reflect the implemented architecture.
 
 ## Product Scope
 
@@ -30,7 +30,7 @@ The application provides a CLI first and may add an interactive TUI after the co
 - Separate provider-specific behavior from shared account and usage models.
 - Make unsupported capabilities explicit.
 
-## Proposed Runtime Structure
+## Runtime Structure
 
 ```text
 CLI commands
@@ -46,25 +46,30 @@ Operating system services
 
 The CLI parses user input and calls application services. Services coordinate provider adapters and storage. Provider adapters detect installations, inspect supported authentication state, and collect usage data only from verified sources.
 
-A TUI can be added later as another presentation layer over the same application services. It must not duplicate business logic.
+The TUI (`agentdeck tui`) is a second presentation layer over the same services. It does not duplicate business logic.
 
-## Proposed Source Layout
+## Source Layout
 
 ```text
 src/
-├── main.rs
-├── cli/
-├── commands/
+├── main.rs            entry point and exit code
+├── cli.rs             clap command definitions
+├── error.rs           AppError
+├── logging.rs         verbose stderr logger
+├── commands/          one handler per top-level command
 ├── providers/
+│   ├── mod.rs         ProviderId, status types, ProviderAdapter, inspect_all
+│   ├── exec.rs        CommandRunner, PATH lookup, timeout-bounded execution
+│   ├── usage.rs       usage report types and collect_usage_all
 │   ├── codex.rs
 │   ├── claude.rs
 │   ├── antigravity.rs
 │   └── gemini.rs
-├── account/
-├── storage/
-├── system/
-└── ui/
-tests/
+├── account/           AccountProfile, AccountStore, validation
+├── storage/           TOML persistence for config, accounts, usage history, backups
+├── system/paths.rs    platform-aware directories
+└── ui/                ratatui TUI
+tests/                 CLI integration tests with mock provider executables
 docs/
 ```
 
@@ -83,7 +88,11 @@ Potential responsibilities:
 
 Do not make account switching a mandatory adapter capability. Some providers may not expose a supported account-switching interface.
 
-A future interface may use capability results rather than assuming every provider implements every operation. Exact Rust traits should be finalized after provider research.
+Implemented interface:
+- `ProviderAdapter::inspect` returns a `ProviderStatus` with `InstallStatus`, `AuthStatus` (`Authenticated`, `Unauthenticated`, `Unsupported`, `Unavailable`), and `SwitchSupport`.
+- Each provider module exposes `collect_usage`, returning a `ProviderUsageReport` with an `OfficialUsageState` and provenance-tagged metrics.
+- All process execution goes through the `CommandRunner` trait so adapters can be tested with mocks.
+- On Windows, executables are resolved only through `PATHEXT` extensions; extensionless files such as npm `sh` shims are ignored.
 
 ## Data Sources
 
@@ -97,10 +106,9 @@ Do not combine these categories without preserving provenance. Do not present es
 
 ## Storage
 
-Proposed choices:
-- SQLite for structured AgentDeck metadata and usage snapshots.
-- TOML for non-secret application configuration.
-- OS-native credential storage only when AgentDeck has a legitimate need to store a user-provided secret.
+Implemented choices:
+- TOML for configuration, account metadata, and usage history (see `database.md`). SQLite was not needed for the current data volume.
+- OS-native credential storage is not used, because AgentDeck currently stores no secrets. It remains the only allowed option if a future feature needs one.
 
 Do not copy provider OAuth tokens or extract credentials from provider-managed files. Prefer asking the provider CLI to perform authentication and account operations through its supported workflow.
 
@@ -127,14 +135,18 @@ Errors should identify:
 
 Never include secrets, tokens, prompt contents, or sensitive environment values in errors or logs.
 
-## Decisions Deferred
+## Decisions
 
-The following remain open until research is complete:
-- Exact account switching support per provider.
-- Exact usage and quota sources per provider.
-- Whether SQLite is needed in the first MVP or a simpler file store is sufficient.
-- Whether TUI belongs in the first release.
-- Exact provider adapter trait signatures.
+Resolved:
+- Account switching: no provider has a native non-interactive switch; Claude Code and Codex support isolated configuration directories (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). See `provider-support.md`.
+- Usage sources: only `agy usage --json` is an official non-interactive source; other providers report local session metadata only.
+- Storage: TOML files instead of SQLite.
+- TUI: included as a compact read-only view.
+- Adapter interface: `ProviderAdapter` plus per-provider `collect_usage`.
+
+Open:
+- Linking account profiles to isolated provider configuration directories.
+- Verifying the `agy usage --json` output schema against real output.
 
 ## Acceptance Criteria
 

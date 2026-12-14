@@ -57,7 +57,7 @@ pub fn collect_usage(_runner: &dyn CommandRunner, observed_at: &str) -> Provider
     let mut metrics = Vec::new();
     if let Some(claude_dir) = resolve_claude_projects_root()
         && let Some(count) =
-            count_local_metadata_files(&claude_dir.join("projects"), &["credentials.json"])
+            count_local_metadata_files(&claude_dir.join("projects"), &[".credentials.json"])
     {
         metrics.push(UsageMetric {
             source: UsageSource::LocalSession,
