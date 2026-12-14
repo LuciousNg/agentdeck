@@ -66,17 +66,17 @@ See `docs/provider-support.md` for the per-provider capability matrix.
 
 ## Installation
 
-Latest release: **v0.3.0**. Linux (Ubuntu 22.04+, x86_64):
+Latest release: **v0.3.1**. Linux (Ubuntu 22.04+, x86_64):
 
 ```bash
-v=v0.3.0; f=agentdeck-$v-x86_64-unknown-linux-gnu
+v=v0.3.1; f=agentdeck-$v-x86_64-unknown-linux-gnu
 curl -LO https://github.com/LuciousNg/agentdeck/releases/download/$v/$f.tar.gz
 curl -LO https://github.com/LuciousNg/agentdeck/releases/download/$v/$f.tar.gz.sha256
 sha256sum -c $f.tar.gz.sha256 && tar xzf $f.tar.gz
 install -m 755 $f/agentdeck ~/.local/bin/agentdeck
 ```
 
-From source: `cargo install --git https://github.com/LuciousNg/agentdeck --tag v0.3.0 --locked`.
+From source: `cargo install --git https://github.com/LuciousNg/agentdeck --tag v0.3.1 --locked`.
 
 See `docs/install.md` for Windows, building from source, and uninstalling.
 
@@ -195,7 +195,7 @@ docs/
 
 ## Project Status
 
-Current version: 0.3.0. Milestones M0 to M4 are complete; M5 (testing and release) is in progress. See `docs/roadmap.md`. Features and provider integrations are subject to change.
+Current version: 0.3.1. Milestones M0 to M4 are complete; M5 (testing and release) is in progress. See `docs/roadmap.md`. Features and provider integrations are subject to change.
 
 ## License
 

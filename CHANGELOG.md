@@ -2,7 +2,7 @@
 
 All notable changes to AgentDeck are recorded here. The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
-## [Unreleased]
+## [0.3.1] - 2026-12-14
 
 ### Added
 
