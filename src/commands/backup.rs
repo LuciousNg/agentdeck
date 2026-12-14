@@ -17,7 +17,7 @@ pub fn execute(action: BackupAction, paths: &AppPaths, logger: Logger) -> Result
                 summary.account_count
             );
             println!(
-                "Note: backup excludes provider credentials, but account labels and metadata may still be sensitive."
+                "Note: backup excludes provider credentials and usage history; account labels and metadata may still be sensitive."
             );
             Ok(())
         }

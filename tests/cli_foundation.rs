@@ -111,6 +111,10 @@ fn config_path_uses_platform_env_dirs() {
         "config_file: {}",
         expected_cfg.join("config.toml").display()
     )));
+    assert!(out.contains(&format!(
+        "usage_history_file: {}",
+        expected_data.join("usage_history.toml").display()
+    )));
 }
 
 #[test]

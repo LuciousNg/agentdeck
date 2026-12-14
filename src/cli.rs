@@ -57,8 +57,24 @@ pub enum Commands {
         #[command(subcommand)]
         action: Option<UsageAction>,
     },
+    /// Manage AgentDeck's own local files.
+    Data {
+        #[command(subcommand)]
+        action: DataAction,
+    },
     /// Launch the compact interactive terminal interface.
     Tui,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DataAction {
+    /// Delete AgentDeck configuration, account metadata, usage history, and restore copies.
+    /// Provider files and credentials are never touched.
+    Delete {
+        /// Delete without asking; without this flag the files are only listed.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

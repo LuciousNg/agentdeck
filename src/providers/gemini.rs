@@ -36,8 +36,10 @@ impl ProviderAdapter for GeminiAdapter {
 pub fn collect_usage(_runner: &dyn CommandRunner, observed_at: &str) -> ProviderUsageReport {
     let mut metrics = Vec::new();
     if let Some(home) = user_home_dir()
-        && let Some(count) =
-            count_local_metadata_files(&home.join(".gemini"), &["oauth_creds.json"])
+        && let Some(count) = count_local_metadata_files(
+            &home.join(".gemini"),
+            &["oauth_creds.json", "antigravity-cli"],
+        )
     {
         metrics.push(UsageMetric {
             source: UsageSource::LocalSession,
@@ -45,7 +47,9 @@ pub fn collect_usage(_runner: &dyn CommandRunner, observed_at: &str) -> Provider
             value: count.to_string(),
             unit: "files".to_string(),
             reset_at: None,
-            note: Some("non-credential file count under ~/.gemini".to_string()),
+            note: Some(
+                "non-credential file count under ~/.gemini, excluding antigravity-cli".to_string(),
+            ),
         });
     }
 

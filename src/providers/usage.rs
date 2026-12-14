@@ -99,7 +99,7 @@ pub(crate) fn user_home_dir() -> Option<PathBuf> {
     }
 }
 
-/// Counts files under `dir` (without reading file contents), excluding any named credential files.
+/// Counts files under `dir` (without reading file contents), skipping any entry (file or directory) whose name is in `excluded_names`.
 /// Returns `None` if `dir` does not exist or cannot be read.
 pub(crate) fn count_local_metadata_files(dir: &Path, excluded_names: &[&str]) -> Option<usize> {
     if !dir.is_dir() {

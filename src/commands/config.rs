@@ -15,6 +15,7 @@ pub fn execute(action: ConfigAction, paths: &AppPaths, logger: Logger) -> Result
             println!("data_dir: {}", paths.data_dir.display());
             println!("config_file: {}", paths.config_file.display());
             println!("accounts_file: {}", paths.accounts_file.display());
+            println!("usage_history_file: {}", paths.usage_history_file.display());
             Ok(())
         }
         ConfigAction::Init => {

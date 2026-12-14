@@ -1,6 +1,7 @@
 pub mod account;
 pub mod backup;
 pub mod config;
+pub mod data;
 pub mod status;
 pub mod usage;
 
@@ -22,6 +23,7 @@ pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), Ap
             record,
             action,
         } => usage::execute(provider, record, action, paths, logger),
+        Commands::Data { action } => data::execute(action, paths, logger),
         Commands::Tui => ui::run(paths, logger),
     }
 }

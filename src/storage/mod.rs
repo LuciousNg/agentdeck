@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod backup;
 pub mod config;
+pub mod local_data;
 pub mod usage_history;
 
 use std::fs::{DirBuilder, OpenOptions};

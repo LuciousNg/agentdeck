@@ -1,5 +1,4 @@
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -13,7 +12,8 @@ use crate::system::paths::AppPaths;
 
 pub const BACKUP_FORMAT_VERSION: u32 = 1;
 
-/// Portable TOML backup of AgentDeck configuration and account metadata (excludes all credentials).
+/// Portable TOML backup of AgentDeck configuration and account metadata.
+/// Excludes all credentials and the usage history, which can be re-collected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BackupBundle {
@@ -120,20 +120,50 @@ pub fn restore_backup(paths: &AppPaths, bundle: &BackupBundle) -> Result<Restore
     })
 }
 
-fn preserve_existing_file(path: &Path) -> Result<Option<PathBuf>, AppError> {
-    let mut bak_os = path.as_os_str().to_os_string();
-    bak_os.push(".bak");
-    let bak_path = PathBuf::from(bak_os);
+const MAX_PRESERVED_COPIES: u32 = 1000;
 
-    match fs::copy(path, &bak_path) {
-        Ok(_) => Ok(Some(bak_path)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(AppError::io(
+/// Copies an existing file to the first free `<name>.bak`, `<name>.bak.1`, ... path,
+/// so earlier preserved copies are never overwritten.
+fn preserve_existing_file(path: &Path) -> Result<Option<PathBuf>, AppError> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+
+    let bak_path = (0..MAX_PRESERVED_COPIES)
+        .map(|n| preserved_copy_path(path, n))
+        .find(|candidate| !candidate.exists())
+        .ok_or_else(|| {
+            AppError::BackupValidation(format!(
+                "too many preserved copies next to '{}'; remove old .bak files",
+                path.display()
+            ))
+        })?;
+
+    fs::copy(path, &bak_path).map_err(|err| {
+        AppError::io(
             "preserve existing file before restore",
             Some(path.to_path_buf()),
             err,
-        )),
+        )
+    })?;
+    Ok(Some(bak_path))
+}
+
+fn preserved_copy_path(path: &Path, n: u32) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".bak");
+    if n > 0 {
+        name.push(format!(".{n}"));
     }
+    PathBuf::from(name)
+}
+
+/// Lists preserved restore copies (`<name>.bak`, `<name>.bak.N`) that exist next to `path`.
+pub(crate) fn preserved_copies(path: &Path) -> Vec<PathBuf> {
+    (0..MAX_PRESERVED_COPIES)
+        .map(|n| preserved_copy_path(path, n))
+        .filter(|candidate| candidate.is_file())
+        .collect()
 }
 
 #[cfg(test)]
@@ -205,6 +235,12 @@ mod tests {
         assert_eq!(outcome.preserved_backups.len(), 2);
         assert!(base.join("cfg/config.toml.bak").is_file());
         assert!(base.join("data/accounts.toml.bak").is_file());
+
+        let second = restore_backup(&paths, &bundle).expect("restore backup again");
+        assert!(base.join("cfg/config.toml.bak.1").is_file());
+        assert!(base.join("data/accounts.toml.bak.1").is_file());
+        assert_eq!(second.preserved_backups.len(), 2);
+        assert_eq!(preserved_copies(&paths.accounts_file).len(), 2);
 
         let _ = fs::remove_dir_all(&base);
     }

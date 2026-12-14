@@ -26,7 +26,8 @@ Provider capabilities depend on officially supported interfaces and locally avai
 - Report account switching honestly: no provider offers a native non-interactive switch, so AgentDeck shows the provider's supported workflow instead.
 - Collect usage data with explicit provenance (`official`, `local_session`, `estimated`, `unsupported`); official quota is currently available only through `agy usage --json`.
 - Record usage snapshots to a local history (last 200 entries).
-- Export and restore AgentDeck configuration and account metadata (never provider credentials).
+- Export and restore AgentDeck configuration and account metadata (never provider credentials or usage history).
+- Delete all AgentDeck local files with `agentdeck data delete` (lists files first; `--yes` deletes).
 - Compact interactive TUI (`agentdeck tui`) over the same services as the CLI.
 
 See `docs/provider-support.md` for the per-provider capability matrix.
@@ -45,6 +46,7 @@ agentdeck account switch <provider> <alias>
 agentdeck backup export <path>
 agentdeck backup restore <path> [--dry-run]
 agentdeck config <path|init|show|validate>
+agentdeck data delete [--yes]
 agentdeck tui
 ```
 
