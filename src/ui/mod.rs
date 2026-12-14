@@ -1,3 +1,5 @@
+pub mod quota_view;
+
 use std::io::{self, Stdout};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
@@ -9,46 +11,51 @@ use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::backend::CrosstermBackend;
-use ratatui::layout::{Constraint, Direction, Layout};
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Tabs, Wrap};
+use ratatui::text::Line;
+use ratatui::widgets::{Block, BorderType, Borders, Paragraph};
 use ratatui::{Frame, Terminal};
 
 use crate::account::{AccountProfile, now_utc_iso8601};
 use crate::error::AppError;
 use crate::logging::Logger;
 use crate::providers::exec::SystemCommandRunner;
-use crate::providers::usage::{OfficialUsageState, ProviderUsageReport, collect_usage_all};
+use crate::providers::usage::{ProviderUsageReport, collect_usage_all, now_unix};
 use crate::providers::{AuthStatus, InstallStatus, ProviderStatus, inspect_all};
 use crate::storage::accounts::load_accounts;
 use crate::storage::config::AppConfig;
 use crate::system::paths::AppPaths;
+use crate::ui::quota_view::{SegLine, dim, fit, pad, right_align, to_line, truncate};
 
-const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(250);
+const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(120);
+const SPINNER: [&str; 8] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"];
+const ACCENT: Color = Color::Cyan;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTab {
-    Status = 0,
-    Accounts = 1,
-    Usage = 2,
+    Usage = 0,
+    Status = 1,
+    Accounts = 2,
 }
 
 impl ActiveTab {
-    fn next(self) -> Self {
+    const ALL: [Self; 3] = [Self::Usage, Self::Status, Self::Accounts];
+
+    fn title(self) -> &'static str {
         match self {
-            Self::Status => Self::Accounts,
-            Self::Accounts => Self::Usage,
-            Self::Usage => Self::Status,
+            Self::Usage => "Usage",
+            Self::Status => "Status",
+            Self::Accounts => "Accounts",
         }
     }
 
+    fn next(self) -> Self {
+        Self::ALL[(self as usize + 1) % Self::ALL.len()]
+    }
+
     fn prev(self) -> Self {
-        match self {
-            Self::Status => Self::Usage,
-            Self::Accounts => Self::Status,
-            Self::Usage => Self::Accounts,
-        }
+        Self::ALL[(self as usize + Self::ALL.len() - 1) % Self::ALL.len()]
     }
 }
 
@@ -65,10 +72,15 @@ impl TuiData {
     pub fn load(paths: &AppPaths) -> Result<Self, AppError> {
         let store = load_accounts(&paths.accounts_file)?;
         let runner = SystemCommandRunner;
+        let (statuses, usage_reports) = thread::scope(|scope| {
+            let statuses = scope.spawn(|| inspect_all(&runner, None));
+            let usage = collect_usage_all(&runner, None);
+            (statuses.join().unwrap_or_default(), usage)
+        });
         Ok(Self {
-            statuses: inspect_all(&runner, None),
+            statuses,
             accounts: store.profiles().to_vec(),
-            usage_reports: collect_usage_all(&runner, None),
+            usage_reports,
         })
     }
 }
@@ -86,21 +98,27 @@ pub struct TuiState {
     pub data: TuiData,
     pub refresh: RefreshState,
     pub refresh_interval_secs: u64,
+    /// Whether any refresh has finished, so the first load can show a placeholder.
+    pub loaded_once: bool,
+    pub tick: usize,
 }
 
 impl TuiState {
     pub fn new(refresh_interval_secs: u64) -> Self {
         Self {
-            active_tab: ActiveTab::Status,
+            active_tab: ActiveTab::Usage,
             scroll: 0,
             data: TuiData::default(),
             refresh: RefreshState::Loading,
             refresh_interval_secs,
+            loaded_once: false,
+            tick: 0,
         }
     }
 
     /// Applies a refresh result; on failure the previous data stays visible.
     pub fn apply_refresh(&mut self, result: Result<TuiData, String>, at: String) {
+        self.loaded_once = true;
         match result {
             Ok(data) => {
                 self.data = data;
@@ -210,6 +228,7 @@ fn run_event_loop(
         if refresher.is_due(interval) {
             refresher.start(state);
         }
+        state.tick = state.tick.wrapping_add(1);
 
         terminal
             .draw(|frame| render(frame, state))
@@ -229,13 +248,20 @@ fn run_event_loop(
         }
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => break,
-            KeyCode::Tab | KeyCode::Right => state.select_tab(state.active_tab.next()),
-            KeyCode::BackTab | KeyCode::Left => state.select_tab(state.active_tab.prev()),
-            KeyCode::Char('1') => state.select_tab(ActiveTab::Status),
-            KeyCode::Char('2') => state.select_tab(ActiveTab::Accounts),
-            KeyCode::Char('3') => state.select_tab(ActiveTab::Usage),
+            KeyCode::Tab | KeyCode::Right | KeyCode::Char('l') => {
+                state.select_tab(state.active_tab.next());
+            }
+            KeyCode::BackTab | KeyCode::Left | KeyCode::Char('h') => {
+                state.select_tab(state.active_tab.prev());
+            }
+            KeyCode::Char('1') => state.select_tab(ActiveTab::Usage),
+            KeyCode::Char('2') => state.select_tab(ActiveTab::Status),
+            KeyCode::Char('3') => state.select_tab(ActiveTab::Accounts),
             KeyCode::Down | KeyCode::Char('j') => state.scroll = state.scroll.saturating_add(1),
             KeyCode::Up | KeyCode::Char('k') => state.scroll = state.scroll.saturating_sub(1),
+            KeyCode::PageDown => state.scroll = state.scroll.saturating_add(10),
+            KeyCode::PageUp => state.scroll = state.scroll.saturating_sub(10),
+            KeyCode::Home | KeyCode::Char('g') => state.scroll = 0,
             KeyCode::Char('r') => refresher.start(state),
             _ => {}
         }
@@ -247,142 +273,258 @@ pub fn render(frame: &mut Frame<'_>, state: &TuiState) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),
-            Constraint::Min(5),
-            Constraint::Length(2),
+            Constraint::Length(1),
+            Constraint::Min(3),
+            Constraint::Length(1),
         ])
         .split(frame.area());
 
-    let titles = ["1: Status", "2: Accounts", "3: Usage"]
-        .into_iter()
-        .map(Line::from)
-        .collect::<Vec<_>>();
-    let tabs = Tabs::new(titles)
-        .block(Block::default().borders(Borders::ALL).title("AgentDeck"))
-        .select(state.active_tab as usize)
-        .highlight_style(
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        );
-    frame.render_widget(tabs, chunks[0]);
-
-    let body_lines = match state.active_tab {
-        ActiveTab::Status => render_status_lines(&state.data.statuses),
-        ActiveTab::Accounts => render_account_lines(&state.data.accounts),
-        ActiveTab::Usage => render_usage_lines(&state.data.usage_reports),
-    };
-
-    let body = Paragraph::new(body_lines)
-        .block(Block::default().borders(Borders::ALL))
-        .wrap(Wrap { trim: false })
-        .scroll((state.scroll, 0));
-    frame.render_widget(body, chunks[1]);
-
-    let footer = Paragraph::new(vec![
-        Line::from(refresh_status_span(state)),
-        Line::from(vec![
-            Span::raw("Tab/1-3: switch tab | j/k: scroll | r: refresh | q: quit "),
-            Span::styled(
-                format!("(auto refresh every {}s)", state.refresh_interval_secs),
-                Style::default().fg(Color::DarkGray),
-            ),
-        ]),
-    ]);
-    frame.render_widget(footer, chunks[2]);
+    frame.render_widget(
+        Paragraph::new(header_line(state, chunks[0].width)),
+        chunks[0],
+    );
+    render_body(frame, state, chunks[1]);
+    frame.render_widget(
+        Paragraph::new(footer_line(state, chunks[2].width)),
+        chunks[2],
+    );
 }
 
-fn refresh_status_span(state: &TuiState) -> Span<'static> {
-    match &state.refresh {
-        RefreshState::Loading => Span::styled("Refreshing...", Style::default().fg(Color::Yellow)),
-        RefreshState::Updated { at } => Span::styled(
-            format!("Updated {at}"),
-            Style::default().fg(Color::DarkGray),
+/// ` AgentDeck  1 Usage  2 Status  3 Accounts            ⠋ checking quota…`
+fn header_line(state: &TuiState, width: u16) -> Line<'static> {
+    let mut left: SegLine = vec![(
+        " AgentDeck ".to_string(),
+        Style::default()
+            .fg(Color::Black)
+            .bg(ACCENT)
+            .add_modifier(Modifier::BOLD),
+    )];
+    for tab in ActiveTab::ALL {
+        let text = format!(" {} {} ", tab as usize + 1, tab.title());
+        let style = if tab == state.active_tab {
+            Style::default()
+                .fg(ACCENT)
+                .add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else {
+            dim()
+        };
+        left.push((" ".to_string(), Style::default()));
+        left.push((text, style));
+    }
+
+    let right = match &state.refresh {
+        RefreshState::Loading => (
+            format!("{} checking quota… ", SPINNER[state.tick % SPINNER.len()]),
+            Style::default().fg(Color::Yellow),
         ),
-        RefreshState::Failed { error } => Span::styled(
-            format!("Refresh failed: {error}"),
+        RefreshState::Updated { at } => (format!("✓ updated {} ", clock(at)), dim()),
+        RefreshState::Failed { .. } => (
+            "✗ refresh failed ".to_string(),
             Style::default().fg(Color::Red),
         ),
-    }
+    };
+    to_line(right_align(left, right, width as usize))
 }
 
-fn render_status_lines(statuses: &[ProviderStatus]) -> Vec<Line<'static>> {
+fn footer_line(state: &TuiState, width: u16) -> Line<'static> {
+    let keys = [
+        ("←/→", "tab"),
+        ("↑/↓", "scroll"),
+        ("r", "refresh"),
+        ("q", "quit"),
+    ];
+    let mut left: SegLine = vec![(" ".to_string(), Style::default())];
+    for (key, action) in keys {
+        left.push((key.to_string(), Style::default().fg(ACCENT)));
+        left.push((format!(" {action}   "), dim()));
+    }
+    let right = match &state.refresh {
+        RefreshState::Failed { error } => (
+            truncate(error, (width as usize).saturating_sub(30).max(10)) + " ",
+            Style::default().fg(Color::Red),
+        ),
+        _ => (format!("auto {}s ", state.refresh_interval_secs), dim()),
+    };
+    to_line(right_align(left, right, width as usize))
+}
+
+/// `2026-12-14T05:29:33Z` -> `05:29:33 UTC`.
+fn clock(iso: &str) -> String {
+    iso.get(11..19)
+        .map(|t| format!("{t} UTC"))
+        .unwrap_or_else(|| iso.to_string())
+}
+
+fn render_body(frame: &mut Frame<'_>, state: &TuiState, area: Rect) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(dim())
+        .title(
+            Line::from(format!(" {} ", state.active_tab.title()))
+                .style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        );
+    let inner = block.inner(area);
+    // One column of padding on each side inside the border.
+    let width = inner.width.saturating_sub(2) as usize;
+
+    let lines: Vec<SegLine> = match state.active_tab {
+        ActiveTab::Usage => usage_lines(state, width),
+        ActiveTab::Status => status_lines(&state.data.statuses, width),
+        ActiveTab::Accounts => account_lines(&state.data.accounts, width),
+    };
+
+    let max_scroll = lines.len().saturating_sub(inner.height as usize) as u16;
+    let scroll = state.scroll.min(max_scroll);
+    let text: Vec<Line<'static>> = lines
+        .into_iter()
+        .map(|mut line| {
+            line.insert(0, (" ".to_string(), Style::default()));
+            to_line(line)
+        })
+        .collect();
+    frame.render_widget(Paragraph::new(text).block(block).scroll((scroll, 0)), area);
+}
+
+fn usage_lines(state: &TuiState, width: usize) -> Vec<SegLine> {
+    let reports = &state.data.usage_reports;
+    if reports.is_empty() {
+        let text = if state.loaded_once {
+            "No provider CLI (codex, claude, agy, gemini) was found on PATH."
+        } else {
+            "Asking each provider CLI for its quota…"
+        };
+        return vec![fit(vec![(text.to_string(), dim())], width)];
+    }
+
+    let mut lines = vec![quota_view::summary_line(reports, width), Vec::new()];
+    lines.extend(quota_view::cards(
+        reports,
+        &state.data.statuses,
+        width,
+        now_unix(),
+    ));
+    lines
+}
+
+fn status_lines(statuses: &[ProviderStatus], width: usize) -> Vec<SegLine> {
+    if statuses.is_empty() {
+        return vec![fit(vec![("Checking providers…".to_string(), dim())], width)];
+    }
+    let key = |text: &str| (pad(text, 9), dim());
     let mut lines = Vec::new();
-    for status in statuses {
-        lines.push(Line::from(Span::styled(
-            format!("{} ({})", status.display_name, status.provider),
-            Style::default().add_modifier(Modifier::BOLD),
-        )));
-        match &status.install {
+    for (idx, status) in statuses.iter().enumerate() {
+        if idx > 0 {
+            lines.push(Vec::new());
+        }
+        let installed = matches!(status.install, InstallStatus::Installed { .. });
+        let dot = if installed {
+            Color::Green
+        } else {
+            Color::DarkGray
+        };
+        lines.push(right_align(
+            vec![
+                ("● ".to_string(), Style::default().fg(dot)),
+                (
+                    status.provider.short_name().to_string(),
+                    Style::default().add_modifier(Modifier::BOLD),
+                ),
+            ],
+            (status.provider.executable().to_string(), dim()),
+            width,
+        ));
+
+        let install = match &status.install {
             InstallStatus::Installed {
                 executable,
                 version,
-            } => {
-                let ver = version.as_deref().unwrap_or("unknown version");
-                lines.push(Line::from(format!(
-                    "  install: {} ({ver})",
-                    executable.display()
-                )));
-            }
-            InstallStatus::NotInstalled => {
-                lines.push(Line::from("  install: not installed"));
-            }
-        }
-        let auth_text = match &status.auth {
-            AuthStatus::Authenticated { method, .. } => {
-                format!("authenticated ({})", method.as_deref().unwrap_or("default"))
-            }
-            AuthStatus::Unauthenticated { .. } => "unauthenticated".to_string(),
-            AuthStatus::Unsupported { reason } => format!("unsupported ({reason})"),
-            AuthStatus::Unavailable { reason } => format!("unavailable ({reason})"),
+            } => format!(
+                "{} ({})",
+                executable.display(),
+                version.as_deref().unwrap_or("unknown version")
+            ),
+            InstallStatus::NotInstalled => "not installed".to_string(),
         };
-        lines.push(Line::from(format!("  auth: {auth_text}")));
-        lines.push(Line::from(""));
+        lines.push(fit(
+            vec![
+                ("  ".to_string(), Style::default()),
+                key("install"),
+                (install, Style::default()),
+            ],
+            width,
+        ));
+
+        let (auth, color) = match &status.auth {
+            AuthStatus::Authenticated { method, .. } => (
+                format!("signed in ({})", method.as_deref().unwrap_or("default")),
+                Color::Green,
+            ),
+            AuthStatus::Unauthenticated { .. } => ("signed out".to_string(), Color::Red),
+            AuthStatus::Unsupported { reason } => {
+                (format!("not reported: {reason}"), Color::DarkGray)
+            }
+            AuthStatus::Unavailable { reason } => (format!("unavailable: {reason}"), Color::Yellow),
+        };
+        lines.push(fit(
+            vec![
+                ("  ".to_string(), Style::default()),
+                key("auth"),
+                (auth, Style::default().fg(color)),
+            ],
+            width,
+        ));
     }
     lines
 }
 
-fn render_account_lines(accounts: &[AccountProfile]) -> Vec<Line<'static>> {
+fn account_lines(accounts: &[AccountProfile], width: usize) -> Vec<SegLine> {
     if accounts.is_empty() {
-        return vec![Line::from("No AgentDeck account profiles configured.")];
+        return vec![
+            fit(vec![("No account profiles yet.".to_string(), dim())], width),
+            fit(
+                vec![(
+                    "Add one with: agentdeck account add <provider> <alias>".to_string(),
+                    dim(),
+                )],
+                width,
+            ),
+        ];
     }
-    accounts
+    let provider_w = accounts
         .iter()
-        .map(|acc| {
-            let label = acc
-                .display_label
-                .as_deref()
-                .map(|l| format!(" | label={l}"))
-                .unwrap_or_default();
-            Line::from(format!("{} / {}{}", acc.provider, acc.alias, label))
-        })
-        .collect()
-}
-
-fn render_usage_lines(reports: &[ProviderUsageReport]) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    for report in reports {
-        lines.push(Line::from(Span::styled(
-            format!("{} ({})", report.display_name, report.provider),
-            Style::default().add_modifier(Modifier::BOLD),
-        )));
-        let official = match &report.official_state {
-            OfficialUsageState::Available => "available".to_string(),
-            OfficialUsageState::Unsupported { reason } => format!("unsupported ({reason})"),
-            OfficialUsageState::Unavailable { reason } => format!("unavailable ({reason})"),
-        };
-        lines.push(Line::from(format!("  official_usage: {official}")));
-        if report.metrics.is_empty() {
-            lines.push(Line::from("  metrics: none collected"));
-        } else {
-            for m in &report.metrics {
-                lines.push(Line::from(format!(
-                    "  [{}] {}: {} {}",
-                    m.source, m.name, m.value, m.unit
-                )));
-            }
-        }
-        lines.push(Line::from(""));
+        .map(|a| a.provider.short_name().len())
+        .max()
+        .unwrap_or(0);
+    let alias_w = accounts
+        .iter()
+        .map(|a| a.alias.len())
+        .max()
+        .unwrap_or(0)
+        .min(20);
+    let mut lines = vec![fit(
+        vec![
+            (pad("PROVIDER", provider_w + 2), dim()),
+            (pad("ALIAS", alias_w + 2), dim()),
+            ("LABEL".to_string(), dim()),
+        ],
+        width,
+    )];
+    for acc in accounts {
+        lines.push(fit(
+            vec![
+                (
+                    pad(acc.provider.short_name(), provider_w + 2),
+                    Style::default(),
+                ),
+                (
+                    pad(&truncate(&acc.alias, alias_w), alias_w + 2),
+                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                ),
+                (acc.display_label.clone().unwrap_or_default(), dim()),
+            ],
+            width,
+        ));
     }
     lines
 }
@@ -391,67 +533,135 @@ fn render_usage_lines(reports: &[ProviderUsageReport]) -> Vec<Line<'static>> {
 mod tests {
     use super::*;
     use crate::providers::ProviderId;
-    use crate::providers::usage::{UsageMetric, UsageSource};
+    use crate::providers::usage::{OfficialUsageState, UsageMetric, UsageSource};
     use ratatui::backend::TestBackend;
+    use std::path::PathBuf;
 
     fn sample_data() -> TuiData {
         TuiData {
-            statuses: vec![],
-            accounts: vec![],
-            usage_reports: vec![ProviderUsageReport {
-                provider: ProviderId::Codex,
-                display_name: "OpenAI Codex",
-                official_state: OfficialUsageState::Unsupported {
-                    reason: "interactive only",
+            statuses: vec![ProviderStatus {
+                provider: ProviderId::Claude,
+                display_name: "Anthropic Claude Code",
+                install: InstallStatus::Installed {
+                    executable: PathBuf::from(
+                        "/a/very/long/path/that/would/normally/wrap/inside/a/narrow/terminal/claude",
+                    ),
+                    version: Some("2.1.346 (Claude Code)".to_string()),
                 },
-                metrics: vec![UsageMetric {
-                    source: UsageSource::LocalSession,
-                    name: "local_session_files".to_string(),
-                    value: "3".to_string(),
-                    unit: "files".to_string(),
-                    reset_at: None,
-                    note: None,
-                }],
-                observed_at: "2026-12-09T21:15:00Z".to_string(),
+                auth: AuthStatus::Authenticated {
+                    method: Some("claude.ai".to_string()),
+                    detail: None,
+                },
+                switch_support: ProviderId::Claude.switch_support(),
             }],
+            accounts: vec![],
+            usage_reports: vec![
+                ProviderUsageReport {
+                    provider: ProviderId::Claude,
+                    display_name: "Anthropic Claude Code",
+                    official_state: OfficialUsageState::Available,
+                    metrics: vec![UsageMetric::quota(
+                        UsageSource::Official,
+                        "session",
+                        "Session",
+                        Some("5h"),
+                        56.0,
+                        Some("Dec 14, 12:30pm (Asia/Ho_Chi_Minh)".to_string()),
+                    )],
+                    observed_at: "2026-12-09T21:15:00Z".to_string(),
+                },
+                ProviderUsageReport {
+                    provider: ProviderId::Gemini,
+                    display_name: "Google Gemini CLI",
+                    official_state: OfficialUsageState::Unsupported {
+                        reason: "Gemini CLI shows quota only when signed in with Google; this login uses an API key",
+                    },
+                    metrics: vec![],
+                    observed_at: "2026-12-09T21:15:00Z".to_string(),
+                },
+            ],
         }
     }
 
+    /// Every row of the buffer must be complete text: nothing may spill onto a second line.
+    fn rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
+        let buffer = terminal.backend().buffer();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect()
+    }
+
     #[test]
-    fn tui_renders_all_tabs_and_refresh_states_on_test_backend() {
+    fn tui_renders_all_tabs_and_refresh_states_at_any_width() {
         let mut state = TuiState::new(60);
         state.apply_refresh(Ok(sample_data()), "2026-12-09T21:15:00Z".to_string());
 
-        let backend = TestBackend::new(80, 20);
-        let mut terminal = Terminal::new(backend).expect("test terminal");
-
-        for refresh in [
-            RefreshState::Loading,
-            RefreshState::Updated {
-                at: "2026-12-09T21:15:00Z".to_string(),
-            },
-            RefreshState::Failed {
-                error: "boom".to_string(),
-            },
-        ] {
-            state.refresh = refresh;
-            for tab in [ActiveTab::Status, ActiveTab::Accounts, ActiveTab::Usage] {
-                state.active_tab = tab;
-                assert!(terminal.draw(|f| render(f, &state)).is_ok());
+        for (w, h) in [(30, 12), (60, 20), (80, 24), (140, 40)] {
+            let mut terminal = Terminal::new(TestBackend::new(w, h)).expect("test terminal");
+            for refresh in [
+                RefreshState::Loading,
+                RefreshState::Updated {
+                    at: "2026-12-09T21:15:00Z".to_string(),
+                },
+                RefreshState::Failed {
+                    error: "boom".to_string(),
+                },
+            ] {
+                state.refresh = refresh;
+                for tab in ActiveTab::ALL {
+                    state.active_tab = tab;
+                    assert!(terminal.draw(|f| render(f, &state)).is_ok());
+                }
             }
         }
     }
 
     #[test]
+    fn long_text_is_cut_with_ellipsis_instead_of_wrapping() {
+        let mut state = TuiState::new(60);
+        state.apply_refresh(Ok(sample_data()), "2026-12-09T21:15:00Z".to_string());
+        let mut terminal = Terminal::new(TestBackend::new(60, 20)).expect("test terminal");
+
+        state.active_tab = ActiveTab::Usage;
+        assert!(terminal.draw(|f| render(f, &state)).is_ok());
+        let screen = rows(&terminal);
+        let gemini_note = screen
+            .iter()
+            .find(|row| row.contains("Gemini CLI shows"))
+            .expect("gemini note row");
+        assert!(gemini_note.contains('…'), "{gemini_note}");
+        assert!(
+            !screen
+                .iter()
+                .any(|row| row.trim_start_matches(['│', ' ']).starts_with("this login")),
+            "note wrapped onto a second row: {screen:#?}"
+        );
+        assert!(screen.iter().any(|row| row.contains("56%")), "{screen:#?}");
+
+        state.active_tab = ActiveTab::Status;
+        assert!(terminal.draw(|f| render(f, &state)).is_ok());
+        let screen = rows(&terminal);
+        let install = screen
+            .iter()
+            .find(|row| row.contains("install"))
+            .expect("install row");
+        assert!(install.contains('…'), "{install}");
+    }
+
+    #[test]
     fn refresh_keeps_tab_and_scroll() {
         let mut state = TuiState::new(60);
-        state.active_tab = ActiveTab::Usage;
+        state.active_tab = ActiveTab::Status;
         state.scroll = 4;
 
         state.apply_refresh(Ok(sample_data()), "2026-12-09T21:15:00Z".to_string());
-        assert_eq!(state.active_tab, ActiveTab::Usage);
+        assert_eq!(state.active_tab, ActiveTab::Status);
         assert_eq!(state.scroll, 4);
-        assert_eq!(state.data.usage_reports.len(), 1);
+        assert_eq!(state.data.usage_reports.len(), 2);
     }
 
     #[test]
@@ -463,12 +673,19 @@ mod tests {
             Err("accounts file invalid".to_string()),
             "later".to_string(),
         );
-        assert_eq!(state.data.usage_reports.len(), 1);
+        assert_eq!(state.data.usage_reports.len(), 2);
         assert_eq!(
             state.refresh,
             RefreshState::Failed {
                 error: "accounts file invalid".to_string()
             }
         );
+    }
+
+    #[test]
+    fn tabs_cycle_in_both_directions() {
+        assert_eq!(ActiveTab::Usage.next(), ActiveTab::Status);
+        assert_eq!(ActiveTab::Accounts.next(), ActiveTab::Usage);
+        assert_eq!(ActiveTab::Usage.prev(), ActiveTab::Accounts);
     }
 }

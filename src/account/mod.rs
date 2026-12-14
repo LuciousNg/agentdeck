@@ -293,7 +293,7 @@ pub fn now_utc_iso8601() -> String {
     format_unix_utc(secs)
 }
 
-fn format_unix_utc(unix_secs: u64) -> String {
+pub(crate) fn format_unix_utc(unix_secs: u64) -> String {
     let days = (unix_secs / 86_400) as i64;
     let sod = unix_secs % 86_400;
     let hour = sod / 3_600;

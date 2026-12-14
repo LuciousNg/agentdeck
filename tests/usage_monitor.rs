@@ -117,20 +117,29 @@ exit 1
         "if \"%1\"==\"usage\" (echo {\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.78,\"reset_time\":\"2026-12-09T22:00:00Z\"}]}]}}} & exit /b 0)\r\nexit /b 1",
     );
 
-    // Claude Code is installed but has no non-interactive quota command; Codex is not installed.
+    // Claude Code answers its /usage slash command in print mode; Codex is not installed.
     #[cfg(unix)]
-    write_mock_cli(&bin_dir, "claude", "exit 0");
+    write_mock_cli(
+        &bin_dir,
+        "claude",
+        r#"
+if [ "$1" = "-p" ] && [ "$2" = "/usage" ]; then
+  printf '%s\n' '{"type":"result","is_error":false,"num_turns":0,"result":"Current session: 25% used · resets Dec 14, 12:30pm (UTC)\nCurrent week (all models): 60% used · resets Dec 19, 8pm (UTC)"}'
+  exit 0
+fi
+exit 1
+"#,
+    );
     #[cfg(windows)]
     write_mock_cli(&bin_dir, "claude", "exit /b 0");
 
+    // Plain `agentdeck` is the same as `agentdeck usage`.
     let first = bin_command(&temp, &bin_dir)
         .env("CODEX_HOME", &codex_home)
-        .args(["usage"])
         .output()
-        .expect("run usage");
+        .expect("run agentdeck");
     assert!(first.status.success(), "stderr: {}", stderr_str(&first));
 
-    // A second run records another snapshot, so the history now holds two quota rows.
     let output = bin_command(&temp, &bin_dir)
         .env("CODEX_HOME", &codex_home)
         .args(["usage"])
@@ -139,25 +148,54 @@ exit 1
     assert!(output.status.success(), "stderr: {}", stderr_str(&output));
 
     let out = stdout_str(&output);
-    assert!(out.contains("Google Antigravity (antigravity)"), "{out}");
-    assert_eq!(out.matches("gemini-weekly").count(), 2, "{out}");
+    assert!(out.contains("● Antigravity"), "{out}");
     assert!(
-        out.contains("78% left · resets 2026-12-09 22:00 UTC"),
+        out.lines()
+            .any(|l| l.contains("Gemini") && l.contains("7d") && l.contains(" 78%")),
         "{out}"
     );
     assert!(out.contains("█"), "{out}");
-    assert!(out.contains("Anthropic Claude Code (claude)"), "{out}");
-    assert!(out.contains("no quota data"), "{out}");
-    assert!(out.contains("run /usage inside claude"), "{out}");
-    assert!(!out.contains("percent"), "{out}");
-    assert!(!out.contains("unsupported"), "{out}");
+    assert!(out.contains("● Claude Code"), "{out}");
+    #[cfg(unix)]
+    {
+        assert!(out.contains("Session"), "{out}");
+        assert!(out.contains(" 75%  ↻ Dec 14, 12:30pm"), "{out}");
+        assert!(out.contains("All models 7d"), "{out}");
+        assert!(
+            out.contains("Lowest  40%  Claude Code · All models 7d"),
+            "{out}"
+        );
+    }
+    assert!(!out.contains('\x1b'), "no colours when piped: {out}");
     assert!(
-        !out.contains("codex") && !out.contains("Gemini CLI"),
+        out.lines().all(|line| line.chars().count() <= 100),
+        "lines must fit the width: {out}"
+    );
+    assert!(
+        !out.contains("Codex") && !out.contains("Gemini CLI"),
         "uninstalled providers must be hidden: {out}"
     );
 
+    // Both runs were recorded to the history.
+    let history = bin_command(&temp, &bin_dir)
+        .args(["usage", "agy", "--history"])
+        .output()
+        .expect("run usage --history");
+    assert!(history.status.success(), "stderr: {}", stderr_str(&history));
+    let history_out = stdout_str(&history);
+    assert_eq!(
+        history_out.matches("gemini-weekly").count(),
+        3,
+        "{history_out}"
+    );
+    assert!(
+        history_out.contains("78% left · resets 2026-12-09 22:00 UTC"),
+        "{history_out}"
+    );
+    assert!(!history_out.contains("Claude"), "{history_out}");
+
     let limited = bin_command(&temp, &bin_dir)
-        .args(["usage", "--provider", "antigravity", "--limit", "1"])
+        .args(["u", "--provider", "antigravity", "-H", "-n", "1"])
         .output()
         .expect("run usage --limit 1");
     assert!(limited.status.success(), "stderr: {}", stderr_str(&limited));
@@ -167,13 +205,22 @@ exit 1
         1,
         "{limited_out}"
     );
-    assert!(!limited_out.contains("Claude"), "{limited_out}");
+
+    let json = bin_command(&temp, &bin_dir)
+        .args(["usage", "agy", "--json"])
+        .output()
+        .expect("run usage --json");
+    assert!(json.status.success(), "stderr: {}", stderr_str(&json));
+    let parsed: serde_json::Value =
+        serde_json::from_str(&stdout_str(&json)).expect("valid json output");
+    assert_eq!(parsed["current"][0]["provider"], "antigravity");
+    assert_eq!(parsed["current"][0]["metrics"][0]["label"], "Gemini");
 
     // An explicitly requested provider that is not installed is reported, not shown as empty data.
     let codex = bin_command(&temp, &bin_dir)
-        .args(["usage", "--provider", "codex"])
+        .args(["usage", "codex"])
         .output()
-        .expect("run usage --provider codex");
+        .expect("run usage codex");
     assert!(codex.status.success(), "stderr: {}", stderr_str(&codex));
     assert!(stdout_str(&codex).contains("is not installed"));
 }

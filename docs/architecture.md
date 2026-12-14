@@ -139,7 +139,8 @@ Never include secrets, tokens, prompt contents, or sensitive environment values 
 
 Resolved:
 - Account switching: no provider has a native non-interactive switch; Claude Code and Codex support isolated configuration directories (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). See `provider-support.md`.
-- Usage sources: only `agy usage --json` is an official non-interactive source; other providers have no non-interactive quota source, so `agentdeck usage` points to their in-session command (`/status`, `/usage`, `/stats`). The text output of `usage` lists only installed providers; the JSON output (`current` and `history`) keeps every provenance-tagged metric.
+- Usage sources: each provider's own CLI. `agy usage --json`; `claude -p /usage --output-format json`; `codex app-server` (`account/rateLimits/read`, with rollout-log fallback); Gemini CLI's `/model` dialog read through a pseudo-terminal (`providers/pty.rs`, portable-pty + vt100). `CommandRunner` offers `run`, `converse` (stdin/stdout JSON-RPC) and `run_pty` (scripted terminal session) so all of them can be mocked in tests. Providers are probed in parallel.
+- Presentation: `ui/quota_view.rs` builds the quota cards for both `agentdeck usage` and the TUI. Lines are laid out for a given width and cut with `…`; nothing wraps.
 - Storage: TOML files instead of SQLite.
 - TUI: included as a compact read-only view.
 - Adapter interface: `ProviderAdapter` plus per-provider `collect_usage`.

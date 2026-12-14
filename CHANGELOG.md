@@ -2,6 +2,31 @@
 
 All notable changes to AgentDeck are recorded here. The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+
+- Quota for every provider, read from its own CLI:
+  - Claude Code: `claude -p /usage --output-format json` (session 5h and weekly windows).
+  - Codex: `codex app-server` request `account/rateLimits/read` (5h and weekly windows), falling back to the last limits in local rollout logs.
+  - Gemini CLI: the `/model` "Model usage" table, read from a hidden terminal (Google sign-in only; API key and Vertex AI logins are detected and skipped).
+  - Antigravity: unchanged (`agy usage --json`), now with short labels (`Gemini`, `Claude/GPT`) and windows (`5h`, `7d`).
+- `agentdeck` with no command checks quota.
+- `usage` prints one card per provider: bars, percentages and reset times line up across cards, plus a "Lowest" summary line. Colours when printing to a terminal.
+- `usage --history` (`-H`), `-n`, and `--json`. Aliases: `agentdeck u`, `agentdeck quota`, `agentdeck st`, `agentdeck ui`; provider aliases `cc` (claude) and `agy` (antigravity).
+- Providers are probed in parallel.
+
+### Changed
+
+- The provider is now a positional argument: `agentdeck usage claude`, `agentdeck status codex`. `--provider` still works.
+- `usage` shows current quota by default; the history list moved to `usage --history`.
+- TUI redesign: one-line header with tabs and a refresh spinner, Usage is the first tab, rounded panel, one-line footer. Every line is fitted to the terminal width and cut with `…`, so nothing wraps.
+- Usage metrics carry `label` and `window` fields in JSON output.
+
+### Removed
+
+- Local file-count metrics (`local_session_files`, `local_project_files`, `local_state_files`, `settings_file`), which were not quota.
+
 ## [0.2.0] - 2026-12-14
 
 ### Changed

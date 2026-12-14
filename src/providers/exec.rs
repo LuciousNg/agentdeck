@@ -36,8 +36,19 @@ impl fmt::Display for ExecError {
     }
 }
 
+/// One step of a scripted pseudo-terminal session (see [`CommandRunner::run_pty`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtyStep {
+    /// Wait until the rendered screen contains this text.
+    WaitFor(&'static str),
+    /// Type these bytes into the terminal.
+    Send(&'static str),
+    /// Let the program keep rendering for this long.
+    Sleep(Duration),
+}
+
 /// Abstraction over executable discovery and bounded-timeout process execution.
-pub trait CommandRunner {
+pub trait CommandRunner: Sync {
     fn find_executable(&self, name: &str) -> Option<PathBuf>;
     fn run(
         &self,
@@ -45,6 +56,29 @@ pub trait CommandRunner {
         args: &[&str],
         timeout: Duration,
     ) -> Result<CommandOutput, ExecError>;
+
+    /// Starts `program`, writes `input` to its stdin (kept open), and collects stdout
+    /// until `done` accepts the output so far, the process exits, or `timeout` passes.
+    /// The process is stopped afterwards. Used for line-based JSON-RPC servers.
+    fn converse(
+        &self,
+        program: &Path,
+        args: &[&str],
+        input: &str,
+        done: &dyn Fn(&str) -> bool,
+        timeout: Duration,
+    ) -> Result<String, ExecError>;
+
+    /// Runs `program` inside a pseudo-terminal, plays `steps` (typing slash commands like a
+    /// user would), and returns the text of the final screen. The process is stopped afterwards.
+    fn run_pty(
+        &self,
+        program: &Path,
+        args: &[&str],
+        cwd: &Path,
+        steps: &[PtyStep],
+        timeout: Duration,
+    ) -> Result<String, ExecError>;
 }
 
 /// Production command runner backed by OS `PATH` lookup and `std::process::Command`.
@@ -63,6 +97,28 @@ impl CommandRunner for SystemCommandRunner {
         timeout: Duration,
     ) -> Result<CommandOutput, ExecError> {
         run_with_timeout(program, args, timeout)
+    }
+
+    fn converse(
+        &self,
+        program: &Path,
+        args: &[&str],
+        input: &str,
+        done: &dyn Fn(&str) -> bool,
+        timeout: Duration,
+    ) -> Result<String, ExecError> {
+        converse_with_timeout(program, args, input, done, timeout)
+    }
+
+    fn run_pty(
+        &self,
+        program: &Path,
+        args: &[&str],
+        cwd: &Path,
+        steps: &[PtyStep],
+        timeout: Duration,
+    ) -> Result<String, ExecError> {
+        crate::providers::pty::run_script(program, args, cwd, steps, timeout)
     }
 }
 
@@ -164,6 +220,75 @@ pub fn run_with_timeout(
         stdout,
         stderr,
     })
+}
+
+pub fn converse_with_timeout(
+    program: &Path,
+    args: &[&str],
+    input: &str,
+    done: &dyn Fn(&str) -> bool,
+    timeout: Duration,
+) -> Result<String, ExecError> {
+    use std::io::Write;
+    use std::sync::mpsc;
+
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(ExecError::Io)?;
+
+    let mut stdin = child.stdin.take();
+    if let Some(pipe) = stdin.as_mut()
+        && let Err(err) = pipe.write_all(input.as_bytes()).and_then(|()| pipe.flush())
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(ExecError::Io(err));
+    }
+
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    if let Some(mut stdout) = child.stdout.take() {
+        thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            while let Ok(n) = stdout.read(&mut buf) {
+                if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    let start = Instant::now();
+    let mut collected = Vec::new();
+    let outcome = loop {
+        while let Ok(chunk) = rx.try_recv() {
+            collected.extend_from_slice(&chunk);
+        }
+        let text = String::from_utf8_lossy(&collected);
+        if done(&text) {
+            break Ok(());
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => {
+                // Drain what the process wrote before exiting.
+                while let Ok(chunk) = rx.recv_timeout(Duration::from_millis(100)) {
+                    collected.extend_from_slice(&chunk);
+                }
+                break Ok(());
+            }
+            Ok(None) if start.elapsed() >= timeout => break Err(ExecError::Timeout(timeout)),
+            Ok(None) => thread::sleep(POLL_INTERVAL),
+            Err(err) => break Err(ExecError::Io(err)),
+        }
+    };
+
+    drop(stdin);
+    let _ = child.kill();
+    let _ = child.wait();
+    outcome.map(|()| String::from_utf8_lossy(&collected).into_owned())
 }
 
 fn spawn_pipe_reader<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<String> {

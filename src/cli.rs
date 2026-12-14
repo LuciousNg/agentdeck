@@ -8,7 +8,9 @@ use crate::providers::ProviderId;
 #[command(
     name = "agentdeck",
     version,
-    about = "Personal terminal tool for managing AI coding providers and accounts"
+    about = "Personal terminal tool for managing AI coding providers and accounts",
+    after_help = "Run 'agentdeck' with no command to check quota for every installed provider.\n\
+Providers: codex, claude (cc), antigravity (agy), gemini"
 )]
 pub struct Cli {
     /// Path to a custom TOML configuration file.
@@ -20,7 +22,45 @@ pub struct Cli {
     pub verbose: bool,
 
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
+}
+
+impl Cli {
+    /// The command to run; plain `agentdeck` checks quota.
+    pub fn command_or_default(self) -> Commands {
+        self.command
+            .unwrap_or(Commands::Usage(UsageArgs::default()))
+    }
+}
+
+/// Options of `agentdeck usage`.
+#[derive(Debug, Default, Clone, clap::Args)]
+pub struct UsageArgs {
+    /// Only check this provider: codex, claude (cc), antigravity (agy), gemini.
+    #[arg(value_enum, value_name = "PROVIDER")]
+    pub provider: Option<ProviderId>,
+    #[arg(
+        long = "provider",
+        value_enum,
+        hide = true,
+        conflicts_with = "provider"
+    )]
+    pub provider_flag: Option<ProviderId>,
+    /// Show recorded quota history instead of the current cards.
+    #[arg(short = 'H', long)]
+    pub history: bool,
+    /// Number of history entries to show (with --history).
+    #[arg(short = 'n', long, default_value_t = 20, value_name = "N")]
+    pub limit: usize,
+    /// Print JSON instead of text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+impl UsageArgs {
+    pub fn provider(&self) -> Option<ProviderId> {
+        self.provider.or(self.provider_flag)
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -41,26 +81,29 @@ pub enum Commands {
         action: BackupAction,
     },
     /// Inspect installed AI coding providers and supported authentication status.
+    #[command(visible_alias = "st")]
     Status {
-        /// Filter status check to a single provider.
-        #[arg(long, value_enum)]
+        /// Only inspect this provider.
+        #[arg(value_enum, value_name = "PROVIDER")]
         provider: Option<ProviderId>,
+        #[arg(
+            long = "provider",
+            value_enum,
+            hide = true,
+            conflicts_with = "provider"
+        )]
+        provider_flag: Option<ProviderId>,
     },
-    /// Check remaining quota now, record it, and show the quota history of installed providers.
-    Usage {
-        /// Only check and show a single provider.
-        #[arg(long, value_enum)]
-        provider: Option<ProviderId>,
-        /// Maximum number of recent quota entries to display.
-        #[arg(long, default_value_t = 20)]
-        limit: usize,
-    },
+    /// Check remaining quota now (default command) by asking each provider CLI.
+    #[command(visible_aliases = ["u", "quota"])]
+    Usage(UsageArgs),
     /// Manage AgentDeck's own local files.
     Data {
         #[command(subcommand)]
         action: DataAction,
     },
     /// Launch the compact interactive terminal interface.
+    #[command(visible_alias = "ui")]
     Tui,
 }
 
@@ -210,9 +253,9 @@ mod tests {
             assert_eq!(cli.config, Some(PathBuf::from("custom.toml")));
             assert!(matches!(
                 cli.command,
-                Commands::Config {
+                Some(Commands::Config {
                     action: ConfigAction::Validate
-                }
+                })
             ));
         }
     }
@@ -223,9 +266,9 @@ mod tests {
         assert!(matches!(
             parsed,
             Ok(Cli {
-                command: Commands::Config {
+                command: Some(Commands::Config {
                     action: ConfigAction::Show
-                },
+                }),
                 ..
             })
         ));
@@ -245,12 +288,12 @@ mod tests {
         assert!(matches!(
             add,
             Ok(Cli {
-                command: Commands::Account {
+                command: Some(Commands::Account {
                     action: AccountAction::Add {
                         provider: ProviderId::Codex,
                         ..
                     }
-                },
+                }),
                 ..
             })
         ));
@@ -260,44 +303,63 @@ mod tests {
         assert!(matches!(
             restore,
             Ok(Cli {
-                command: Commands::Backup {
+                command: Some(Commands::Backup {
                     action: BackupAction::Restore { dry_run: true, .. }
-                },
+                }),
                 ..
             })
         ));
 
-        let status = Cli::try_parse_from(["agentdeck", "status", "--provider", "claude"]);
-        assert!(matches!(
-            status,
-            Ok(Cli {
-                command: Commands::Status {
-                    provider: Some(ProviderId::Claude)
-                },
-                ..
-            })
-        ));
+        for args in [
+            &["agentdeck", "status", "claude"][..],
+            &["agentdeck", "status", "--provider", "claude"],
+            &["agentdeck", "st", "cc"],
+        ] {
+            let status = Cli::try_parse_from(args).map(Cli::command_or_default);
+            assert!(
+                matches!(
+                    status,
+                    Ok(Commands::Status {
+                        provider: Some(ProviderId::Claude),
+                        ..
+                    } | Commands::Status {
+                        provider_flag: Some(ProviderId::Claude),
+                        ..
+                    })
+                ),
+                "{args:?}"
+            );
+        }
 
-        let usage = Cli::try_parse_from(["agentdeck", "usage", "--limit", "5"]);
+        let usage = Cli::try_parse_from(["agentdeck", "usage", "agy", "-H", "-n", "5"])
+            .map(Cli::command_or_default);
         assert!(matches!(
             usage,
-            Ok(Cli {
-                command: Commands::Usage {
-                    provider: None,
-                    limit: 5,
-                },
+            Ok(Commands::Usage(UsageArgs {
+                provider: Some(ProviderId::Antigravity),
+                history: true,
+                limit: 5,
                 ..
-            })
+            }))
         ));
         assert!(Cli::try_parse_from(["agentdeck", "usage", "history"]).is_err());
+        assert!(
+            Cli::try_parse_from(["agentdeck", "usage", "codex", "--provider", "codex"]).is_err()
+        );
 
-        let tui = Cli::try_parse_from(["agentdeck", "tui"]);
+        let bare = Cli::try_parse_from(["agentdeck"]).map(Cli::command_or_default);
         assert!(matches!(
-            tui,
-            Ok(Cli {
-                command: Commands::Tui,
+            bare,
+            Ok(Commands::Usage(UsageArgs {
+                provider: None,
+                history: false,
                 ..
-            })
+            }))
         ));
+
+        for args in [&["agentdeck", "tui"][..], &["agentdeck", "ui"]] {
+            let tui = Cli::try_parse_from(args).map(Cli::command_or_default);
+            assert!(matches!(tui, Ok(Commands::Tui)), "{args:?}");
+        }
     }
 }

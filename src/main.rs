@@ -24,7 +24,7 @@ fn run() -> Result<(), AppError> {
     logger.debug("startup", "resolving platform paths");
     let paths = AppPaths::resolve(cli.config.as_deref())?;
 
-    commands::run(cli.command, &paths, logger)
+    commands::run(cli.command_or_default(), &paths, logger)
 }
 
 fn main() -> ExitCode {

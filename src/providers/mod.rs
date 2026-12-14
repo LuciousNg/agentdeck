@@ -3,6 +3,7 @@ pub mod claude;
 pub mod codex;
 pub mod exec;
 pub mod gemini;
+pub mod pty;
 pub mod usage;
 
 use std::fmt;
@@ -20,7 +21,9 @@ use crate::providers::exec::{CommandRunner, DEFAULT_COMMAND_TIMEOUT};
 #[serde(rename_all = "lowercase")]
 pub enum ProviderId {
     Codex,
+    #[value(alias = "cc")]
     Claude,
+    #[value(alias = "agy")]
     Antigravity,
     Gemini,
 }
@@ -44,6 +47,16 @@ impl ProviderId {
         }
     }
 
+    /// Short name for compact displays.
+    pub fn short_name(self) -> &'static str {
+        match self {
+            Self::Codex => "Codex",
+            Self::Claude => "Claude Code",
+            Self::Antigravity => "Antigravity",
+            Self::Gemini => "Gemini CLI",
+        }
+    }
+
     /// Name of the provider's CLI executable on `PATH`.
     pub fn executable(self) -> &'static str {
         match self {
@@ -51,16 +64,6 @@ impl ProviderId {
             Self::Claude => "claude",
             Self::Antigravity => "agy",
             Self::Gemini => "gemini",
-        }
-    }
-
-    /// Where the provider shows its quota when no non-interactive command exists.
-    pub fn interactive_usage_hint(self) -> &'static str {
-        match self {
-            Self::Codex => "run /status inside codex",
-            Self::Claude => "run /usage inside claude",
-            Self::Antigravity => "run 'agy usage'",
-            Self::Gemini => "run /stats inside gemini",
         }
     }
 
@@ -195,13 +198,17 @@ pub(crate) fn first_non_empty_line(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::providers::exec::{CommandOutput, ExecError};
+    use crate::providers::exec::{CommandOutput, ExecError, PtyStep};
     use std::collections::HashMap;
     use std::time::Duration;
 
     pub(crate) struct MockRunner {
         pub executables: HashMap<String, PathBuf>,
         pub outputs: HashMap<(PathBuf, Vec<String>), Result<CommandOutput, ExecError>>,
+        /// Stdout returned by `converse` (JSON-RPC servers).
+        pub converse_output: Option<String>,
+        /// Screen text returned by `run_pty`.
+        pub pty_output: Option<String>,
     }
 
     impl MockRunner {
@@ -209,6 +216,8 @@ mod tests {
             Self {
                 executables: HashMap::new(),
                 outputs: HashMap::new(),
+                converse_output: None,
+                pty_output: None,
             }
         }
 
@@ -255,6 +264,30 @@ mod tests {
                     stderr: "unexpected mock invocation".to_string(),
                 }),
             }
+        }
+
+        fn converse(
+            &self,
+            _program: &Path,
+            _args: &[&str],
+            _input: &str,
+            _done: &dyn Fn(&str) -> bool,
+            timeout: Duration,
+        ) -> Result<String, ExecError> {
+            self.converse_output
+                .clone()
+                .ok_or(ExecError::Timeout(timeout))
+        }
+
+        fn run_pty(
+            &self,
+            _program: &Path,
+            _args: &[&str],
+            _cwd: &Path,
+            _steps: &[PtyStep],
+            timeout: Duration,
+        ) -> Result<String, ExecError> {
+            self.pty_output.clone().ok_or(ExecError::Timeout(timeout))
         }
     }
 

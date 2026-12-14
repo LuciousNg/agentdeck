@@ -134,6 +134,8 @@ mod tests {
                 unit: "percent".to_string(),
                 reset_at: Some("2026-12-09T22:00:00Z".to_string()),
                 note: None,
+                label: None,
+                window: None,
             }],
             observed_at: "2026-12-09T21:15:00Z".to_string(),
         };

@@ -3,10 +3,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::providers::exec::{CommandRunner, USAGE_COMMAND_TIMEOUT};
-use crate::providers::usage::{
-    OfficialUsageState, PERCENT_REMAINING_UNIT, ProviderUsageReport, UsageMetric, UsageSource,
-    user_home_dir,
-};
+use crate::providers::usage::{OfficialUsageState, ProviderUsageReport, UsageMetric, UsageSource};
 use crate::providers::{
     AuthStatus, ProviderAdapter, ProviderId, ProviderStatus, detect_cli_installation,
     first_non_empty_line,
@@ -46,23 +43,6 @@ pub fn collect_usage(runner: &dyn CommandRunner, observed_at: &str) -> ProviderU
         },
         Some(executable) => collect_official_usage(runner, &executable, &mut metrics),
     };
-
-    if let Some(home) = user_home_dir() {
-        let settings_path = home
-            .join(".gemini")
-            .join("antigravity-cli")
-            .join("settings.json");
-        if settings_path.is_file() {
-            metrics.push(UsageMetric {
-                source: UsageSource::LocalSession,
-                name: "settings_file".to_string(),
-                value: "1".to_string(),
-                unit: "present".to_string(),
-                reset_at: None,
-                note: Some("antigravity-cli settings.json detected".to_string()),
-            });
-        }
-    }
 
     ProviderUsageReport {
         provider: ProviderId::Antigravity,
@@ -190,24 +170,53 @@ fn group_metrics(group: &AgyGroup) -> Vec<UsageMetric> {
             .into_iter()
             .flatten()
             .collect();
-            UsageMetric {
-                source: UsageSource::Official,
-                name: bucket.id.clone(),
-                value: format_percent(bucket.remaining_fraction),
-                unit: PERCENT_REMAINING_UNIT.to_string(),
-                reset_at: bucket
+            let mut metric = UsageMetric::quota(
+                UsageSource::Official,
+                bucket.id.clone(),
+                bucket_label(group, bucket),
+                bucket.window.as_deref().map(short_window),
+                bucket.remaining_fraction * 100.0,
+                bucket
                     .reset_time
                     .clone()
                     .filter(|t| !t.is_empty() && t != NO_PENDING_RESET),
-                note: (!note_parts.is_empty()).then(|| note_parts.join(", ")),
-            }
+            );
+            metric.note = (!note_parts.is_empty()).then(|| note_parts.join(", "));
+            metric
         })
         .collect()
 }
 
-fn format_percent(fraction: f64) -> String {
-    let text = format!("{:.2}", fraction * 100.0);
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
+/// `Gemini Models` -> `Gemini`, `Claude and GPT models` -> `Claude/GPT`; enterprise buckets
+/// carry their own model name.
+fn bucket_label(group: &AgyGroup, bucket: &AgyBucket) -> String {
+    if bucket.window.is_none()
+        && let Some(name) = bucket.name.as_deref().filter(|n| !n.trim().is_empty())
+    {
+        return name.trim().to_string();
+    }
+    let group_name = group.name.as_deref().unwrap_or("").trim();
+    let lower = group_name.to_ascii_lowercase();
+    if lower.starts_with("gemini") {
+        "Gemini".to_string()
+    } else if lower.contains("claude") || lower.contains("gpt") {
+        "Claude/GPT".to_string()
+    } else if !group_name.is_empty() {
+        group_name
+            .trim_end_matches(" models")
+            .trim_end_matches(" Models")
+            .to_string()
+    } else {
+        bucket.id.clone()
+    }
+}
+
+fn short_window(window: &str) -> &str {
+    match window {
+        "weekly" => "7d",
+        "daily" => "1d",
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -262,6 +271,9 @@ mod tests {
         assert_eq!(metrics[0].unit, "percent_remaining");
         assert_eq!(metrics[0].reset_at.as_deref(), Some("2026-12-20T14:38:34Z"));
         assert_eq!(metrics[0].note.as_deref(), Some("Gemini Models, weekly"));
+        assert_eq!(metrics[0].label.as_deref(), Some("Gemini"));
+        assert_eq!(metrics[0].window.as_deref(), Some("7d"));
+        assert_eq!(metrics[2].label.as_deref(), Some("Claude/GPT"));
         assert_eq!(metrics[1].value, "100");
         assert_eq!(metrics[1].reset_at, None);
         assert_eq!(metrics[2].name, "3p-weekly");
@@ -279,6 +291,10 @@ mod tests {
         assert_eq!(
             metrics[0].note.as_deref(),
             Some("All Models, Gemini 4 Carbon (Medium)")
+        );
+        assert_eq!(
+            metrics[0].label.as_deref(),
+            Some("Gemini 4 Carbon (Medium)")
         );
     }
 

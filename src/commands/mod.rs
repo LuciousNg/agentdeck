@@ -17,8 +17,11 @@ pub fn run(command: Commands, paths: &AppPaths, logger: Logger) -> Result<(), Ap
         Commands::Config { action } => config::execute(action, paths, logger),
         Commands::Account { action } => account::execute(action, paths, logger),
         Commands::Backup { action } => backup::execute(action, paths, logger),
-        Commands::Status { provider } => status::execute(provider, paths, logger),
-        Commands::Usage { provider, limit } => usage::execute(provider, limit, paths, logger),
+        Commands::Status {
+            provider,
+            provider_flag,
+        } => status::execute(provider.or(provider_flag), paths, logger),
+        Commands::Usage(args) => usage::execute(&args, paths, logger),
         Commands::Data { action } => data::execute(action, paths, logger),
         Commands::Tui => ui::run(paths, logger),
     }

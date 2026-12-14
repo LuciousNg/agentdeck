@@ -20,16 +20,47 @@ Provider capabilities depend on officially supported interfaces and locally avai
 
 ## Features
 
-- Detect installed provider CLIs (`codex`, `claude`, `agy`, `gemini`) and their versions.
-- Check authentication status where the provider offers a non-interactive command (Codex, Claude Code).
-- Manage AgentDeck account profiles and aliases (add, list, rename, remove).
-- Isolated profiles for Claude Code and Codex: each profile gets its own configuration directory, and `agentdeck account env` prints the documented `CLAUDE_CONFIG_DIR` or `CODEX_HOME` assignment for the current shell.
-- Report account switching honestly: no provider offers a native non-interactive switch, so AgentDeck shows the provider's supported workflow instead.
-- Collect usage data with explicit provenance (`official`, `local_session`, `estimated`, `unsupported`); official quota is currently available only through `agy usage --json`. For the other providers, `usage` says where to see quota inside their interactive session.
-- `agentdeck usage` checks quota, records it to a local history (last 200 entries), and shows the remaining percentage as a bar for each installed provider.
+- **Quota at a glance**: `agentdeck` (no arguments) asks every installed provider CLI for its remaining quota and prints one card per provider, with bars, percentages and reset times aligned across cards.
+- **Straight from each CLI**: AgentDeck runs the provider's own command (or slash command) and reads the answer. It never calls private HTTP APIs and never reads provider credentials.
+- **Compact TUI** (`agentdeck tui`): the same cards, refreshed in the background, sized to the terminal so that no line ever wraps; long text is cut with `…`.
+- Detect installed provider CLIs (`codex`, `claude`, `agy`, `gemini`) and their versions, and check authentication where the provider offers a non-interactive command (Codex, Claude Code).
+- Manage AgentDeck account profiles and aliases (add, list, rename, remove), with isolated configuration directories for Claude Code and Codex (`agentdeck account env`).
+- Local quota history (last 200 entries) with `agentdeck usage --history`.
 - Export and restore AgentDeck configuration and account metadata (never provider credentials or usage history).
 - Delete all AgentDeck local files with `agentdeck data delete` (lists files first; `--yes` deletes).
-- Compact interactive TUI (`agentdeck tui`) over the same services as the CLI.
+
+### How quota is read
+
+| Provider | What AgentDeck runs | Shows |
+|---|---|---|
+| Claude Code | `claude -p /usage --output-format json` (runs the slash command locally, no model call) | Session 5h, weekly (all models, per model) |
+| Codex | `codex app-server`, request `account/rateLimits/read` (the data behind `/status`) | 5h and weekly windows |
+| Antigravity | `agy usage --json` | Every quota bucket (Gemini, Claude/GPT, enterprise pools) |
+| Gemini CLI | starts `gemini` in a hidden terminal, types `/model` and reads its "Model usage" table | Per-model quota |
+
+Notes:
+
+- Codex: if `app-server` fails, AgentDeck falls back to the last limits Codex logged in `$CODEX_HOME/sessions/**/rollout-*.jsonl`, shown dimmed and marked `local log`.
+- Gemini CLI shows quota only when signed in with Google. With an API key or Vertex AI (`security.auth.selectedType` in `~/.gemini/settings.json`), AgentDeck says so without starting `gemini`. A signed-in check takes about 7 to 10 seconds.
+- Claude Code and Codex report quota only for subscription logins, not API keys.
+
+Example:
+
+```text
+● Claude Code  v2.1.346 · claude.ai                                         /usage
+  Session    5h ███████████████████████░░░░░░░  76%  ↻ Dec 14, 5:30pm
+  All models 7d ████████████████░░░░░░░░░░░░░░  53%  ↻ Dec 19, 8pm
+
+● Antigravity  v1.5.30                                                    agy usage
+  Gemini     7d █░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   3%  ↻ in 2d 2h
+
+● Gemini CLI  v0.73.0                                                      no quota
+  – Gemini CLI shows quota only when signed in with Google; this login uses an API key
+
+Lowest  3%  Antigravity · Gemini 7d
+```
+
+Bars are green above 50% left, yellow from 20%, red below 20%.
 
 See `docs/provider-support.md` for the per-provider capability matrix.
 
@@ -40,8 +71,22 @@ See `docs/install.md` for release archives, building from source, and uninstalli
 ## Usage
 
 ```bash
-agentdeck status [--provider <codex|claude|antigravity|gemini>]
-agentdeck usage [--provider <id>] [--limit <n>]
+agentdeck                          # check quota for every installed provider
+agentdeck usage claude             # one provider: codex | claude (cc) | antigravity (agy) | gemini
+agentdeck u agy                    # short alias (also: agentdeck quota)
+agentdeck usage --history -n 10    # recorded history, last 10 entries
+agentdeck usage --json             # machine-readable output
+agentdeck tui                      # interactive view (alias: agentdeck ui)
+agentdeck status [provider]        # install + auth status (alias: st)
+```
+
+Every `usage` run records the result to the local history.
+
+TUI keys: `1`/`2`/`3` or `←`/`→` (`h`/`l`, `Tab`) switch between Usage, Status and Accounts; `↑`/`↓` (`j`/`k`, `PgUp`/`PgDn`, `g`) scroll; `r` refreshes now; `q` or `Esc` quits. Data refreshes automatically every `refresh_interval_secs` (default 60).
+
+Other commands:
+
+```bash
 agentdeck account list [--provider <id>]
 agentdeck account add <provider> <alias> [--label <text>] [--reference <id>]
 agentdeck account rename <provider> <old-alias> <new-alias>
@@ -52,12 +97,11 @@ agentdeck backup export <path>
 agentdeck backup restore <path> [--dry-run]
 agentdeck config <path|init|show|validate>
 agentdeck data delete [--yes]
-agentdeck tui
 ```
 
 Global options: `--config <path>` to use a specific configuration file, `-v/--verbose` for diagnostics on stderr.
 
-Set `output_format = "json"` in the configuration file for machine-readable output.
+Set `output_format = "json"` in the configuration file to make every command print JSON. Colours are off when output is piped or `NO_COLOR` is set.
 
 ## Using Separate Accounts
 
@@ -90,6 +134,7 @@ Run `agentdeck config path` to print the resolved paths. AgentDeck never stores 
 - Rust (edition 2024)
 - clap
 - ratatui and crossterm
+- portable-pty and vt100 (hidden terminal for Gemini CLI's `/model`)
 - serde, TOML, and JSON
 - TOML files for configuration and metadata (SQLite is not used; see `docs/database.md`)
 
