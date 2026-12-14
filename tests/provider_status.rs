@@ -68,6 +68,8 @@ fn write_mock_cli(bin_dir: &Path, name: &str, unix_body: &str) {
 
 #[cfg(windows)]
 fn write_mock_cli(bin_dir: &Path, name: &str, win_body: &str) {
+    // Mirror npm's layout: a non-runnable extensionless sh shim next to the .cmd shim.
+    fs::write(bin_dir.join(name), "#!/bin/sh\n").expect("write mock sh shim");
     let path = bin_dir.join(format!("{name}.cmd"));
     let script = format!("@echo off\r\n{win_body}\r\n");
     fs::write(&path, script).expect("write mock cmd");
@@ -151,7 +153,7 @@ exit 1
         write_mock_cli(
             &bin_dir,
             "claude",
-            "if \"%1\"==\"--version\" (echo 2.1.318 (Claude Code) & exit /b 0)\r\nif \"%1\"==\"auth\" (echo {\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"email\":\"hidden@example.com\"} & exit /b 0)\r\nexit /b 1",
+            "if \"%1\"==\"--version\" (echo 2.1.318 ^(Claude Code^) & exit /b 0)\r\nif \"%1\"==\"auth\" (echo {\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"email\":\"hidden@example.com\"} & exit /b 0)\r\nexit /b 1",
         );
     }
 

@@ -80,23 +80,24 @@ pub fn find_executable_in_path(name: &str) -> Option<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn resolve_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
-    let direct = dir.join(name);
-    if direct.is_file() {
-        return Some(direct);
-    }
-
-    if Path::new(name).extension().is_some() {
-        return None;
-    }
-
     let pathext = env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".to_string());
-    for ext in pathext.split(';').filter(|e| !e.is_empty()) {
-        let candidate = dir.join(format!("{name}{ext}"));
-        if candidate.is_file() {
-            return Some(candidate);
-        }
+    resolve_with_pathext(dir, name, &pathext)
+}
+
+/// Resolves `name` in `dir` using Windows `PATHEXT` rules. An extensionless file is never
+/// returned because npm installs a non-runnable `sh` shim next to `name.cmd`.
+#[cfg(target_os = "windows")]
+fn resolve_with_pathext(dir: &Path, name: &str, pathext: &str) -> Option<PathBuf> {
+    if Path::new(name).extension().is_some() {
+        let direct = dir.join(name);
+        return direct.is_file().then_some(direct);
     }
-    None
+
+    pathext
+        .split(';')
+        .filter(|ext| !ext.is_empty())
+        .map(|ext| dir.join(format!("{name}{ext}")))
+        .find(|candidate| candidate.is_file())
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -182,5 +183,27 @@ mod tests {
     #[test]
     fn empty_executable_name_returns_none() {
         assert!(find_executable_in_path("").is_none());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_skips_extensionless_npm_shim() {
+        let dir = env::temp_dir().join(format!("agentdeck_pathext_{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let shim = dir.join("codex");
+        let cmd = dir.join("codex.cmd");
+        assert!(std::fs::write(&shim, "#!/bin/sh\n").is_ok());
+
+        let pathext = ".com;.exe;.bat;.cmd";
+        assert_eq!(resolve_with_pathext(&dir, "codex", pathext), None);
+
+        assert!(std::fs::write(&cmd, "@echo off\r\n").is_ok());
+        assert_eq!(
+            resolve_with_pathext(&dir, "codex", pathext),
+            Some(cmd.clone())
+        );
+        assert_eq!(resolve_with_pathext(&dir, "codex.cmd", pathext), Some(cmd));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
