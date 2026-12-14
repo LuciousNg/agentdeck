@@ -104,7 +104,7 @@ fn usage_distinguishes_official_local_session_and_unsupported_and_records_histor
         "agy",
         r#"
 if [ "$1" = "usage" ] && [ "$2" = "--json" ]; then
-  echo '{"models":[{"model":"gemini-2.5-pro","remainingPercentage":78,"resetAt":"2026-12-09T22:00:00Z"}]}'
+  echo '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.78,"reset_time":"2026-12-09T22:00:00Z"}]}]}}}'
   exit 0
 fi
 exit 1
@@ -114,7 +114,7 @@ exit 1
     write_mock_cli(
         &bin_dir,
         "agy",
-        "if \"%1\"==\"usage\" (echo {\"models\":[{\"model\":\"gemini-2.5-pro\",\"remainingPercentage\":78,\"resetAt\":\"2026-12-09T22:00:00Z\"}]} & exit /b 0)\r\nexit /b 1",
+        "if \"%1\"==\"usage\" (echo {\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.78,\"reset_time\":\"2026-12-09T22:00:00Z\"}]}]}}} & exit /b 0)\r\nexit /b 1",
     );
 
     let output = bin_command(&temp, &bin_dir)
@@ -125,7 +125,11 @@ exit 1
     assert!(output.status.success(), "stderr: {}", stderr_str(&output));
 
     let out = stdout_str(&output);
-    assert!(out.contains("[official] gemini-2.5-pro: 78 percent (resets 2026-12-09T22:00:00Z)"));
+    assert!(
+        out.contains(
+            "[official] gemini-weekly: 78 percent_remaining (resets 2026-12-09T22:00:00Z)"
+        )
+    );
     assert!(out.contains("[local_session] local_session_files: 2 files"));
     assert!(out.contains("official_usage: unsupported"));
 
@@ -135,7 +139,7 @@ exit 1
         .expect("run usage history");
     assert!(history.status.success(), "stderr: {}", stderr_str(&history));
     let hist_out = stdout_str(&history);
-    assert!(hist_out.contains("antigravity | [official] gemini-2.5-pro = 78 percent"));
+    assert!(hist_out.contains("antigravity | [official] gemini-weekly = 78 percent_remaining"));
     assert!(hist_out.contains("codex | [local_session] local_session_files = 2 files"));
 }
 
