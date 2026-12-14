@@ -7,6 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+/// Timeout for quota commands that contact the provider's servers (`agy usage --json` takes 4-5 s).
+pub const USAGE_COMMAND_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]

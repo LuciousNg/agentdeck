@@ -46,16 +46,14 @@ pub enum Commands {
         #[arg(long, value_enum)]
         provider: Option<ProviderId>,
     },
-    /// Inspect supported provider usage and local session metadata.
+    /// Check remaining quota now, record it, and show the quota history of installed providers.
     Usage {
-        /// Filter usage check to a single provider.
+        /// Only check and show a single provider.
         #[arg(long, value_enum)]
         provider: Option<ProviderId>,
-        /// Record collected metrics into local usage history.
-        #[arg(long)]
-        record: bool,
-        #[command(subcommand)]
-        action: Option<UsageAction>,
+        /// Maximum number of recent quota entries to display.
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
     },
     /// Manage AgentDeck's own local files.
     Data {
@@ -74,19 +72,6 @@ pub enum DataAction {
         /// Delete without asking; without this flag the files are only listed.
         #[arg(long)]
         yes: bool,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-pub enum UsageAction {
-    /// View recorded usage snapshots from local history.
-    History {
-        /// Filter history entries by provider.
-        #[arg(long, value_enum)]
-        provider: Option<ProviderId>,
-        /// Maximum number of recent entries to display.
-        #[arg(long, default_value_t = 20)]
-        limit: usize,
     },
 }
 
@@ -293,18 +278,18 @@ mod tests {
             })
         ));
 
-        let usage = Cli::try_parse_from(["agentdeck", "usage", "--record"]);
+        let usage = Cli::try_parse_from(["agentdeck", "usage", "--limit", "5"]);
         assert!(matches!(
             usage,
             Ok(Cli {
                 command: Commands::Usage {
-                    record: true,
-                    action: None,
-                    ..
+                    provider: None,
+                    limit: 5,
                 },
                 ..
             })
         ));
+        assert!(Cli::try_parse_from(["agentdeck", "usage", "history"]).is_err());
 
         let tui = Cli::try_parse_from(["agentdeck", "tui"]);
         assert!(matches!(

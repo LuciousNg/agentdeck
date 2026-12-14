@@ -26,7 +26,7 @@ Provider capabilities depend on officially supported interfaces and locally avai
 - Isolated profiles for Claude Code and Codex: each profile gets its own configuration directory, and `agentdeck account env` prints the documented `CLAUDE_CONFIG_DIR` or `CODEX_HOME` assignment for the current shell.
 - Report account switching honestly: no provider offers a native non-interactive switch, so AgentDeck shows the provider's supported workflow instead.
 - Collect usage data with explicit provenance (`official`, `local_session`, `estimated`, `unsupported`); official quota is currently available only through `agy usage --json`.
-- Record usage snapshots to a local history (last 200 entries).
+- `agentdeck usage` checks quota, records it to a local history (last 200 entries), and shows the remaining percentage as a bar for each installed provider.
 - Export and restore AgentDeck configuration and account metadata (never provider credentials or usage history).
 - Delete all AgentDeck local files with `agentdeck data delete` (lists files first; `--yes` deletes).
 - Compact interactive TUI (`agentdeck tui`) over the same services as the CLI.
@@ -41,8 +41,7 @@ See `docs/install.md` for release archives, building from source, and uninstalli
 
 ```bash
 agentdeck status [--provider <codex|claude|antigravity|gemini>]
-agentdeck usage [--provider <id>] [--record]
-agentdeck usage history [--provider <id>] [--limit <n>]
+agentdeck usage [--provider <id>] [--limit <n>]
 agentdeck account list [--provider <id>]
 agentdeck account add <provider> <alias> [--label <text>] [--reference <id>]
 agentdeck account rename <provider> <old-alias> <new-alias>

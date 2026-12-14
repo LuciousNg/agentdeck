@@ -2,9 +2,10 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::providers::exec::{CommandRunner, DEFAULT_COMMAND_TIMEOUT};
+use crate::providers::exec::{CommandRunner, USAGE_COMMAND_TIMEOUT};
 use crate::providers::usage::{
-    OfficialUsageState, ProviderUsageReport, UsageMetric, UsageSource, user_home_dir,
+    OfficialUsageState, PERCENT_REMAINING_UNIT, ProviderUsageReport, UsageMetric, UsageSource,
+    user_home_dir,
 };
 use crate::providers::{
     AuthStatus, ProviderAdapter, ProviderId, ProviderStatus, detect_cli_installation,
@@ -77,7 +78,7 @@ fn collect_official_usage(
     executable: &Path,
     metrics: &mut Vec<UsageMetric>,
 ) -> OfficialUsageState {
-    let output = match runner.run(executable, &["usage", "--json"], DEFAULT_COMMAND_TIMEOUT) {
+    let output = match runner.run(executable, &["usage", "--json"], USAGE_COMMAND_TIMEOUT) {
         Ok(out) => out,
         Err(err) => {
             return OfficialUsageState::Unavailable {
@@ -193,7 +194,7 @@ fn group_metrics(group: &AgyGroup) -> Vec<UsageMetric> {
                 source: UsageSource::Official,
                 name: bucket.id.clone(),
                 value: format_percent(bucket.remaining_fraction),
-                unit: "percent_remaining".to_string(),
+                unit: PERCENT_REMAINING_UNIT.to_string(),
                 reset_at: bucket
                     .reset_time
                     .clone()

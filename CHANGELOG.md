@@ -2,6 +2,20 @@
 
 All notable changes to AgentDeck are recorded here. The format follows Keep a Changelog, and versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Changed
+
+- `usage history` and `usage --record` are merged into `usage`. `agentdeck usage [--provider <id>] [--limit <n>]` checks quota now, records it to the local history, and shows the history as bars with the percentage left (for example `3.19% left`) and the reset time.
+- `usage` shows only providers whose CLI is installed. Providers without a non-interactive quota command get one line saying where to see their quota, instead of `unsupported` entries and local file counts.
+- `usage --provider <id>` says when that provider's CLI is not installed.
+- JSON output of `usage` is now an object with `current` (the reports just collected) and `history` (recent snapshots).
+- The TUI usage tab lists only installed providers.
+
+### Fixed
+
+- `agy usage --json` takes 4 to 5 seconds and often hit the 5 second command timeout, so Antigravity quota was intermittently missing. The quota command now has a 20 second timeout.
+
 ## [0.1.0] - 2026-12-14
 
 First release for Windows (x86_64) and Ubuntu Linux (x86_64).

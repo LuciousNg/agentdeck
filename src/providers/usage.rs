@@ -9,6 +9,9 @@ use crate::account::now_utc_iso8601;
 use crate::providers::exec::CommandRunner;
 use crate::providers::{ProviderId, antigravity, claude, codex, gemini};
 
+/// Unit of quota metrics expressed as the percentage still available (0 to 100).
+pub const PERCENT_REMAINING_UNIT: &str = "percent_remaining";
+
 /// Provenance category for every usage metric (per docs/architecture.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -64,7 +67,8 @@ pub struct ProviderUsageReport {
 
 type UsageCollector = fn(&dyn CommandRunner, &str) -> ProviderUsageReport;
 
-/// Collects usage data independently for all requested providers.
+/// Collects usage data independently for the requested providers whose CLI is installed.
+/// Providers whose CLI is not on `PATH` are skipped.
 pub fn collect_usage_all(
     runner: &dyn CommandRunner,
     filter: Option<ProviderId>,
@@ -80,6 +84,7 @@ pub fn collect_usage_all(
     collectors
         .into_iter()
         .filter(|(id, _)| filter.is_none_or(|target| *id == target))
+        .filter(|(id, _)| runner.find_executable(id.executable()).is_some())
         .map(|(_, collect)| collect(runner, &observed_at))
         .collect()
 }

@@ -85,7 +85,7 @@ fn stderr_str(output: &Output) -> String {
 }
 
 #[test]
-fn usage_distinguishes_official_local_session_and_unsupported_and_records_history() {
+fn usage_records_and_shows_quota_bars_for_installed_providers_only() {
     let temp = TempDir::new("usage");
     let bin_dir = temp.path().join("bin");
     fs::create_dir_all(&bin_dir).expect("create bin dir");
@@ -117,30 +117,65 @@ exit 1
         "if \"%1\"==\"usage\" (echo {\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":[{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.78,\"reset_time\":\"2026-12-09T22:00:00Z\"}]}]}}} & exit /b 0)\r\nexit /b 1",
     );
 
+    // Claude Code is installed but has no non-interactive quota command; Codex is not installed.
+    #[cfg(unix)]
+    write_mock_cli(&bin_dir, "claude", "exit 0");
+    #[cfg(windows)]
+    write_mock_cli(&bin_dir, "claude", "exit /b 0");
+
+    let first = bin_command(&temp, &bin_dir)
+        .env("CODEX_HOME", &codex_home)
+        .args(["usage"])
+        .output()
+        .expect("run usage");
+    assert!(first.status.success(), "stderr: {}", stderr_str(&first));
+
+    // A second run records another snapshot, so the history now holds two quota rows.
     let output = bin_command(&temp, &bin_dir)
         .env("CODEX_HOME", &codex_home)
-        .args(["usage", "--record"])
+        .args(["usage"])
         .output()
-        .expect("run usage --record");
+        .expect("run usage again");
     assert!(output.status.success(), "stderr: {}", stderr_str(&output));
 
     let out = stdout_str(&output);
+    assert!(out.contains("Google Antigravity (antigravity)"), "{out}");
+    assert_eq!(out.matches("gemini-weekly").count(), 2, "{out}");
     assert!(
-        out.contains(
-            "[official] gemini-weekly: 78 percent_remaining (resets 2026-12-09T22:00:00Z)"
-        )
+        out.contains("78% left · resets 2026-12-09 22:00 UTC"),
+        "{out}"
     );
-    assert!(out.contains("[local_session] local_session_files: 2 files"));
-    assert!(out.contains("official_usage: unsupported"));
+    assert!(out.contains("█"), "{out}");
+    assert!(out.contains("Anthropic Claude Code (claude)"), "{out}");
+    assert!(out.contains("no quota data"), "{out}");
+    assert!(out.contains("run /usage inside claude"), "{out}");
+    assert!(!out.contains("percent"), "{out}");
+    assert!(!out.contains("unsupported"), "{out}");
+    assert!(
+        !out.contains("codex") && !out.contains("Gemini CLI"),
+        "uninstalled providers must be hidden: {out}"
+    );
 
-    let history = bin_command(&temp, &bin_dir)
-        .args(["usage", "history"])
+    let limited = bin_command(&temp, &bin_dir)
+        .args(["usage", "--provider", "antigravity", "--limit", "1"])
         .output()
-        .expect("run usage history");
-    assert!(history.status.success(), "stderr: {}", stderr_str(&history));
-    let hist_out = stdout_str(&history);
-    assert!(hist_out.contains("antigravity | [official] gemini-weekly = 78 percent_remaining"));
-    assert!(hist_out.contains("codex | [local_session] local_session_files = 2 files"));
+        .expect("run usage --limit 1");
+    assert!(limited.status.success(), "stderr: {}", stderr_str(&limited));
+    let limited_out = stdout_str(&limited);
+    assert_eq!(
+        limited_out.matches("gemini-weekly").count(),
+        1,
+        "{limited_out}"
+    );
+    assert!(!limited_out.contains("Claude"), "{limited_out}");
+
+    // An explicitly requested provider that is not installed is reported, not shown as empty data.
+    let codex = bin_command(&temp, &bin_dir)
+        .args(["usage", "--provider", "codex"])
+        .output()
+        .expect("run usage --provider codex");
+    assert!(codex.status.success(), "stderr: {}", stderr_str(&codex));
+    assert!(stdout_str(&codex).contains("is not installed"));
 }
 
 #[test]

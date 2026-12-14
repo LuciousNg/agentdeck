@@ -44,6 +44,26 @@ impl ProviderId {
         }
     }
 
+    /// Name of the provider's CLI executable on `PATH`.
+    pub fn executable(self) -> &'static str {
+        match self {
+            Self::Codex => "codex",
+            Self::Claude => "claude",
+            Self::Antigravity => "agy",
+            Self::Gemini => "gemini",
+        }
+    }
+
+    /// Where the provider shows its quota when no non-interactive command exists.
+    pub fn interactive_usage_hint(self) -> &'static str {
+        match self {
+            Self::Codex => "run /status inside codex",
+            Self::Claude => "run /usage inside claude",
+            Self::Antigravity => "run 'agy usage'",
+            Self::Gemini => "run /stats inside gemini",
+        }
+    }
+
     /// Documented account-switching capability for this provider.
     pub fn switch_support(self) -> SwitchSupport {
         match self {
