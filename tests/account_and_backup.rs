@@ -249,3 +249,59 @@ fn backup_export_dry_run_and_restore_work_safely() {
         .expect("list restored");
     assert!(stdout_str(&restored_list).contains("claude / work | label=Work"));
 }
+
+#[test]
+fn account_env_points_supported_providers_at_isolated_profile_dirs() {
+    let temp = TempDir::new("env");
+    let data_profiles = temp.path().join("data").join("agentdeck").join("profiles");
+
+    let add = bin_command(&temp)
+        .args(["account", "add", "claude", "Work"])
+        .output()
+        .expect("add claude");
+    assert!(add.status.success(), "stderr: {}", stderr_str(&add));
+    assert!(stdout_str(&add).contains("agentdeck account env claude Work"));
+
+    let env = bin_command(&temp)
+        .args(["account", "env", "claude", "work", "--shell", "posix"])
+        .output()
+        .expect("env claude");
+    assert!(env.status.success(), "stderr: {}", stderr_str(&env));
+    let home = data_profiles.join("claude").join("work");
+    assert_eq!(
+        stdout_str(&env).trim(),
+        format!("export CLAUDE_CONFIG_DIR='{}'", home.display())
+    );
+    assert!(home.is_dir());
+    assert!(stderr_str(&env).contains("claude auth login"));
+
+    fs::write(home.join("provider-state"), "x").expect("write provider state");
+    let rename = bin_command(&temp)
+        .args(["account", "rename", "claude", "work", "personal"])
+        .output()
+        .expect("rename claude");
+    assert!(rename.status.success(), "stderr: {}", stderr_str(&rename));
+    let new_home = data_profiles.join("claude").join("personal");
+    assert!(new_home.join("provider-state").is_file());
+    assert!(!home.exists());
+
+    let remove = bin_command(&temp)
+        .args(["account", "remove", "claude", "personal"])
+        .output()
+        .expect("remove claude");
+    assert!(remove.status.success(), "stderr: {}", stderr_str(&remove));
+    assert!(stdout_str(&remove).contains("Kept profile configuration directory"));
+    assert!(new_home.join("provider-state").is_file());
+
+    let add_gemini = bin_command(&temp)
+        .args(["account", "add", "gemini", "main"])
+        .output()
+        .expect("add gemini");
+    assert!(add_gemini.status.success());
+    let env_gemini = bin_command(&temp)
+        .args(["account", "env", "gemini", "main"])
+        .output()
+        .expect("env gemini");
+    assert!(!env_gemini.status.success());
+    assert!(stderr_str(&env_gemini).contains("not supported natively"));
+}

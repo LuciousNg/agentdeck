@@ -23,6 +23,7 @@ Provider capabilities depend on officially supported interfaces and locally avai
 - Detect installed provider CLIs (`codex`, `claude`, `agy`, `gemini`) and their versions.
 - Check authentication status where the provider offers a non-interactive command (Codex, Claude Code).
 - Manage AgentDeck account profiles and aliases (add, list, rename, remove).
+- Isolated profiles for Claude Code and Codex: each profile gets its own configuration directory, and `agentdeck account env` prints the documented `CLAUDE_CONFIG_DIR` or `CODEX_HOME` assignment for the current shell.
 - Report account switching honestly: no provider offers a native non-interactive switch, so AgentDeck shows the provider's supported workflow instead.
 - Collect usage data with explicit provenance (`official`, `local_session`, `estimated`, `unsupported`); official quota is currently available only through `agy usage --json`.
 - Record usage snapshots to a local history (last 200 entries).
@@ -42,6 +43,7 @@ agentdeck account list [--provider <id>]
 agentdeck account add <provider> <alias> [--label <text>] [--reference <id>]
 agentdeck account rename <provider> <old-alias> <new-alias>
 agentdeck account remove <provider> <alias>
+agentdeck account env <provider> <alias> [--shell <powershell|posix|cmd>]
 agentdeck account switch <provider> <alias>
 agentdeck backup export <path>
 agentdeck backup restore <path> [--dry-run]
@@ -53,6 +55,23 @@ agentdeck tui
 Global options: `--config <path>` to use a specific configuration file, `-v/--verbose` for diagnostics on stderr.
 
 Set `output_format = "json"` in the configuration file for machine-readable output.
+
+## Using Separate Accounts
+
+Claude Code and Codex read their configuration directory from `CLAUDE_CONFIG_DIR` and `CODEX_HOME`. AgentDeck gives each profile its own directory under `<data_dir>/profiles/<provider>/<alias>/` and prints the assignment for your shell:
+
+```powershell
+agentdeck account add claude work
+agentdeck account env claude work | Invoke-Expression
+claude auth login
+```
+
+```bash
+eval "$(agentdeck account env claude work --shell posix)"
+claude auth login
+```
+
+The setting lasts for the current shell session only. The provider CLI writes its own login data into the profile directory; AgentDeck never reads it. Renaming a profile moves the directory; removing a profile keeps it so the login is not discarded by accident.
 
 ## Data Locations
 

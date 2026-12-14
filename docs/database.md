@@ -23,6 +23,8 @@ AgentDeck is a local-first terminal application. Its storage should be:
 
 All files reject unknown fields, validate on load, and are written with private permissions on Unix (`0600` files, `0700` directories). Backups are TOML bundles with `backup_version = 1`, containing the configuration and account profiles only; usage history is excluded because it can be re-collected. Restore keeps the previous files as `<name>.bak`, then `<name>.bak.1`, `<name>.bak.2`, and so on, never overwriting an earlier copy.
 
+Profile configuration directories (`<data_dir>/profiles/<provider>/<alias>/`) are written by the provider CLIs, not by AgentDeck. They are excluded from backups and from `agentdeck data delete`, and AgentDeck never reads their contents.
+
 `agentdeck data delete` lists AgentDeck's own files and restore copies, and deletes them only with `--yes`. A file passed with `--config` is never deleted.
 
 ## Original Storage Proposal

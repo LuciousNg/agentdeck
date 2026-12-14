@@ -47,11 +47,11 @@ impl ProviderId {
     /// Documented account-switching capability for this provider.
     pub fn switch_support(self) -> SwitchSupport {
         match self {
-            Self::Codex => SwitchSupport::Unsupported {
-                guidance: "OpenAI Codex does not provide a native account-switch command; use 'codex logout' followed by 'codex login', or isolate environments with CODEX_HOME",
+            Self::Codex => SwitchSupport::Partial {
+                guidance: "OpenAI Codex has no native account-switch command; run 'agentdeck account env codex <alias>' to point CODEX_HOME at the profile's own directory in the current shell, then 'codex login' once",
             },
             Self::Claude => SwitchSupport::Partial {
-                guidance: "Anthropic Claude Code has no native 'switch' subcommand; isolate account profiles with CLAUDE_CONFIG_DIR alongside 'claude auth login' and 'claude auth logout'",
+                guidance: "Anthropic Claude Code has no native 'switch' subcommand; run 'agentdeck account env claude <alias>' to point CLAUDE_CONFIG_DIR at the profile's own directory in the current shell, then 'claude auth login' once",
             },
             Self::Antigravity => SwitchSupport::Unsupported {
                 guidance: "Google Antigravity does not provide non-interactive account switching; use '/logout' inside agy and re-authenticate on next launch",

@@ -25,7 +25,7 @@ M0 research completed on 2026-12-09 based on official documentation and public r
 |---|---|---|---|---|
 | Detect installation | Verified | Verified | Verified | Verified |
 | Check authentication | Verified | Verified | Unsupported | Unsupported |
-| Switch account | Unsupported | Partially verified | Unsupported | Unsupported |
+| Switch account | Partially verified | Partially verified | Unsupported | Unsupported |
 | Official usage or quota | Partially verified | Partially verified | Verified | Partially verified |
 | Local session metadata | Verified | Verified | Verified | Verified |
 
@@ -38,14 +38,14 @@ Do not mark a capability as supported until the exact command, API, or documente
 - Official documentation: `https://developers.openai.com` / `https://github.com/openai/codex`
 - CLI installation detection: `codex` executable on `PATH`; `codex --version` and `codex doctor`.
 - Authentication status command or interface: `codex login status` (exits `0` when a valid session exists and prints the active sign-in mode: ChatGPT account or API key). Also supports `codex login`, `codex login --device-auth`, `codex login --with-api-key`, `codex login --with-access-token`, and `codex logout`.
-- Account switching support: Unsupported natively. Switching requires `codex logout` followed by `codex login`, or isolating environments via the `CODEX_HOME` environment variable.
+- Account switching support: Partially verified. No native switch command; switching requires `codex logout` followed by `codex login`, or isolating environments via the `CODEX_HOME` environment variable. AgentDeck uses `CODEX_HOME` per profile (`agentdeck account env codex <alias>`). When `cli_auth_credentials_store` uses the OS credential store, isolation of credentials between profiles has not been verified.
 - Usage or quota source: Partially verified. Interactive `/status` inside a session displays session info, and ChatGPT plans enforce rolling windows (5-hour and weekly), but no non-interactive `codex usage` CLI subcommand is documented.
 - Local metadata location, if documented: `$CODEX_HOME` (defaults to `~/.codex/`), including `config.toml` and `sessions/` rollout logs. (`auth.json` also resides here when file-based credential storage is used; AgentDeck must not read or copy it.)
 - Platform differences: Uses `~/.codex` (or `%USERPROFILE%\.codex` on Windows) unless `CODEX_HOME` is set; credential storage can use `auth.json` or the OS credential store via `cli_auth_credentials_store`.
 - Terms or policy constraints: ChatGPT subscription login is governed by ChatGPT plan limits; API key login is billed to the OpenAI developer organization. No automated quota evasion.
 - Known limitations: `codex login` may clear existing `auth.json` before completing a new login flow, so failed logins can log out the active session.
 - Research date: 2026-12-09
-- Verification status: Verified for installation, auth status, and local paths; Unsupported for native account switch.
+- Verification status: Verified for installation, auth status, and local paths; Partially verified for switching through `CODEX_HOME` isolation.
 
 ### Anthropic Claude Code
 

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::providers::ProviderId;
 
@@ -142,6 +142,18 @@ pub enum AccountAction {
         /// Profile alias to remove.
         alias: String,
     },
+    /// Print shell commands that point a provider CLI at this profile's isolated
+    /// configuration directory (Claude Code and Codex only).
+    Env {
+        /// Target provider.
+        #[arg(value_enum)]
+        provider: ProviderId,
+        /// Profile alias.
+        alias: String,
+        /// Shell syntax to print; defaults to PowerShell on Windows and POSIX sh elsewhere.
+        #[arg(long, value_enum)]
+        shell: Option<ShellKind>,
+    },
     /// Attempt to switch the active account for a provider (reports unsupported capabilities honestly).
     Switch {
         /// Target provider.
@@ -150,6 +162,24 @@ pub enum AccountAction {
         /// Profile alias to switch to.
         alias: String,
     },
+}
+
+/// Shell syntax for `account env` output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ShellKind {
+    Powershell,
+    Posix,
+    Cmd,
+}
+
+impl ShellKind {
+    pub fn platform_default() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Powershell
+        } else {
+            Self::Posix
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]

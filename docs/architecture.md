@@ -143,9 +143,9 @@ Resolved:
 - Storage: TOML files instead of SQLite.
 - TUI: included as a compact read-only view.
 - Adapter interface: `ProviderAdapter` plus per-provider `collect_usage`.
+- Profile isolation: Claude Code and Codex profiles map to `<data_dir>/profiles/<provider>/<alias>/`; `agentdeck account env` prints the `CLAUDE_CONFIG_DIR` or `CODEX_HOME` assignment for the user's shell. AgentDeck never launches provider CLIs interactively.
 
 Open:
-- Linking account profiles to isolated provider configuration directories.
 - Verifying the `agy usage --json` output schema against real output.
 
 ## Acceptance Criteria
