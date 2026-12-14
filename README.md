@@ -119,4 +119,4 @@ Milestones M0 to M4 are complete; M5 (testing and release) is in progress. See `
 
 ## License
 
-To be determined.
+AgentDeck is released under the MIT License. See `LICENSE`.
